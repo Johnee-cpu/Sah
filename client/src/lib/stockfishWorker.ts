@@ -113,7 +113,8 @@ export class StockfishClient {
       const timeout = setTimeout(() => done(false, 'Timed out waiting for uciok/readyok (12s).'), 12_000);
 
       try {
-        const w = new Worker('/stockfish/stockfish.js');
+        const workerUrl = new URL('/stockfish/stockfish.js', window.location.origin).href;
+        const w = new Worker(workerUrl);
         this.worker = w;
 
         let uciOk = false;

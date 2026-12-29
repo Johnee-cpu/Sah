@@ -1,6 +1,6 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import { Chess, type Square } from 'chess.js';
-import { BookOpen, Compass, Crosshair, GraduationCap, Lightbulb, Plus, RotateCw, Shuffle, Target, CheckCircle2, Sparkles } from 'lucide-react';
+import { BookOpen, Compass, Crosshair, GraduationCap, Lightbulb, Play, Plus, RotateCw, Search, Shuffle, Target, CheckCircle2, Sparkles } from 'lucide-react';
 import {
   BUNDLED_LESSONS,
   BUNDLED_OPENINGS,
@@ -9,20 +9,25 @@ import {
   detectOpening,
   getNextBookMoves,
   type OpeningEntry,
+  type OpeningFamily,
   type StudyItem,
 } from '@sah/shared';
 import { ChessBoard } from '../components/ChessBoard';
 import { apiFetch } from '../lib/api';
+import { getPack } from '../lib/i18n';
 import { useApp } from '../lib/store';
 import { playChessSound } from '../lib/audio';
 
 type LearnSubTab = 'lessons' | 'trainer' | 'studies' | 'explorer' | 'coords' | 'endgames';
 
 const TRAINABLE_OPENINGS: OpeningEntry[] = BUNDLED_OPENINGS.filter((o) => o.moves.length >= 2);
+const OPENING_FAMILIES: Array<'All' | OpeningFamily> = ['All', 'Sicilian', '1.e4', '1.d4', 'Gambits', 'Flank'];
+const QUICK_LETTERS = ['All', 'A', 'B', 'C', 'D', 'E', 'F', 'G', 'H', 'I', 'J', 'K', 'L', 'M', 'N', 'O', 'P', 'Q', 'R', 'S', 'T', 'V', 'Y', 'Z'];
 
 export const LearnPage: React.FC = () => {
   const { user, settings, openInAnalyze, setShowAuthModal } = useApp();
-  const [sub, setSub] = useState<LearnSubTab>('lessons');
+  const t = getPack(settings.language);
+  const [sub, setSub] = useState<LearnSubTab>('trainer');
 
   // Lessons state
   const [courseIdx, setCourseIdx] = useState(0);
@@ -32,7 +37,7 @@ export const LearnPage: React.FC = () => {
   const [lessonDone, setLessonDone] = useState(false);
 
   // Opening Trainer (from Move 1) state
-  const [trainerIdx, setTrainerIdx] = useState(1); // Italian Game default
+  const [trainerIdx, setTrainerIdx] = useState(2); // Sicilian Dragon: Yugoslav Attack default
   const [trainerSide, setTrainerSide] = useState<'w' | 'b'>('w');
   const [trainerChess, setTrainerChess] = useState(() => new Chess(STANDARD_FEN));
   const [trainerPly, setTrainerPly] = useState(0);
@@ -42,8 +47,31 @@ export const LearnPage: React.FC = () => {
   const [trainerMsg, setTrainerMsg] = useState('Play move 1 from the starting position.');
   const [trainerHint, setTrainerHint] = useState<{ from: Square; to: Square } | null>(null);
   const [trainerLastMove, setTrainerLastMove] = useState<{ from: string; to: string } | null>(null);
+  const [openingQuery, setOpeningQuery] = useState('');
+  const [openingFamily, setOpeningFamily] = useState<'All' | OpeningFamily>('All');
 
   const trainerOpening = TRAINABLE_OPENINGS[trainerIdx] ?? TRAINABLE_OPENINGS[0];
+
+  const filteredOpenings = useMemo(() => {
+    const q = openingQuery.trim().toLowerCase();
+    return TRAINABLE_OPENINGS.map((entry, idx) => ({ entry, idx })).filter(({ entry }) => {
+      if (openingFamily !== 'All' && entry.family !== openingFamily) return false;
+      if (!q) return true;
+      if (q.length === 1) {
+        const words = entry.name.toLowerCase().replace(/[^a-z0-9\s]/g, ' ').split(/\s+/);
+        return (
+          entry.name.toLowerCase().startsWith(q) ||
+          entry.eco.toLowerCase().startsWith(q) ||
+          words.some((w) => w.startsWith(q))
+        );
+      }
+      return (
+        entry.name.toLowerCase().includes(q) ||
+        entry.eco.toLowerCase().includes(q) ||
+        entry.moves.join(' ').toLowerCase().includes(q)
+      );
+    });
+  }, [openingQuery, openingFamily]);
 
   // Studies state
   const [studies, setStudies] = useState<StudyItem[]>([]);
@@ -441,25 +469,103 @@ export const LearnPage: React.FC = () => {
               )}
             </div>
 
-            <div className="sah-card p-4 space-y-2">
-              <div className="text-xs font-bold uppercase text-[var(--fg-muted)]">Choose Repertoire Line (Move 1)</div>
-              <div className="max-h-64 overflow-y-auto grid grid-cols-1 sm:grid-cols-2 gap-1.5 pr-1">
-                {TRAINABLE_OPENINGS.map((o, idx) => (
+            <div className="sah-card p-4 space-y-3">
+              <div className="flex items-center justify-between gap-2">
+                <div className="text-xs font-bold uppercase text-[var(--fg-muted)]">
+                  {t.learn.openingLibrary} ({TRAINABLE_OPENINGS.length})
+                </div>
+                <span className="font-mono-num text-[11px] text-[var(--accent)]">
+                  {filteredOpenings.length} / {TRAINABLE_OPENINGS.length}
+                </span>
+              </div>
+
+              {/* 1-Letter Instant Search Input */}
+              <div className="relative">
+                <Search size={14} className="absolute left-3 top-2.5 text-[var(--fg-muted)] pointer-events-none" />
+                <input
+                  type="text"
+                  value={openingQuery}
+                  onChange={(e) => setOpeningQuery(e.target.value)}
+                  placeholder={t.learn.searchOpeningsPlaceholder}
+                  aria-label={t.learn.searchOpeningsPlaceholder}
+                  className="sah-input w-full pl-9 pr-3 py-2 text-xs"
+                />
+              </div>
+
+              {/* Family Filter Chips */}
+              <div className="flex items-center gap-1.5 overflow-x-auto pb-0.5 text-[11px]">
+                {OPENING_FAMILIES.map((fam) => (
                   <button
-                    key={`${o.eco}-${o.name}`}
-                    onClick={() => resetTrainer(idx, trainerSide)}
-                    className={`p-2 rounded-lg border text-left text-xs cursor-pointer transition ${
-                      idx === trainerIdx
-                        ? 'bg-[var(--card-hover)] border-[var(--accent)]'
-                        : 'bg-[var(--bg-elev)] border-[var(--border)] hover:bg-[var(--card-hover)]'
+                    key={fam}
+                    onClick={() => setOpeningFamily(fam)}
+                    className={`px-2.5 py-1 rounded-full border cursor-pointer shrink-0 font-semibold transition ${
+                      openingFamily === fam
+                        ? 'bg-[var(--accent)] text-[var(--accent-fg)] border-[var(--accent)]'
+                        : 'bg-[var(--bg-elev)] border-[var(--border)] text-[var(--fg-muted)] hover:text-[var(--fg)]'
                     }`}
                   >
-                    <div className="font-semibold truncate">{o.name}</div>
-                    <div className="text-[10px] text-[var(--fg-muted)] font-mono-num">
-                      {o.eco} • {o.moves.length} plies
-                    </div>
+                    {fam}
                   </button>
                 ))}
+              </div>
+
+              {/* Quick 1-Letter A–Z Bar */}
+              <div className="flex items-center gap-1 overflow-x-auto pb-1 text-[11px]">
+                {QUICK_LETTERS.map((letter) => {
+                  const val = letter === 'All' ? '' : letter;
+                  const active = openingQuery.toUpperCase() === val;
+                  return (
+                    <button
+                      key={letter}
+                      onClick={() => setOpeningQuery(val)}
+                      className={`px-2 py-0.5 rounded-lg border cursor-pointer shrink-0 font-semibold ${
+                        active
+                          ? 'bg-[var(--accent)] text-[var(--accent-fg)] border-[var(--accent)]'
+                          : 'bg-[var(--bg-elev)] border-[var(--border)] text-[var(--fg-muted)] hover:text-[var(--fg)]'
+                      }`}
+                    >
+                      {letter}
+                    </button>
+                  );
+                })}
+              </div>
+
+              {/* Scrollable Opening List with "Train Opening" Button Next to Each */}
+              <div className="max-h-80 overflow-y-auto space-y-1.5 pr-1">
+                {filteredOpenings.length === 0 ? (
+                  <div className="p-5 text-center text-xs text-[var(--fg-muted)]">
+                    No openings match “{openingQuery}”.
+                  </div>
+                ) : (
+                  filteredOpenings.map(({ entry: o, idx }) => (
+                    <div
+                      key={`${o.eco}-${o.name}`}
+                      className={`p-2.5 rounded-xl border flex items-center justify-between gap-2.5 transition ${
+                        idx === trainerIdx
+                          ? 'bg-[var(--card-hover)] border-[var(--accent)]'
+                          : 'bg-[var(--bg-elev)] border-[var(--border)] hover:bg-[var(--card-hover)]'
+                      }`}
+                    >
+                      <div className="min-w-0 flex-1">
+                        <div className="flex items-center gap-1.5">
+                          <span className="px-1.5 py-0.5 rounded bg-emerald-500/15 text-emerald-400 font-mono-num text-[10px] font-bold shrink-0">
+                            {o.eco}
+                          </span>
+                          <span className="font-semibold text-xs truncate">{o.name}</span>
+                        </div>
+                        <div className="text-[10px] text-[var(--fg-muted)] font-mono-num truncate mt-0.5">
+                          {o.moves.map((m, i) => (i % 2 === 0 ? `${Math.floor(i / 2) + 1}.${m}` : m)).join(' ')}
+                        </div>
+                      </div>
+                      <button
+                        onClick={() => resetTrainer(idx, trainerSide)}
+                        className="sah-btn-primary px-2.5 py-1.5 text-[11px] flex items-center gap-1 shrink-0"
+                      >
+                        <Play size={11} /> {t.learn.trainOpening}
+                      </button>
+                    </div>
+                  ))
+                )}
               </div>
             </div>
           </div>

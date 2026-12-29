@@ -8,6 +8,8 @@ import {
   Flag,
   Handshake,
   Link2,
+  Mic,
+  MicOff,
   Play,
   RotateCw,
   Search,
@@ -16,6 +18,7 @@ import {
   Trophy,
   Undo2,
   Users,
+  Volume2,
   X,
 } from 'lucide-react';
 import {
@@ -40,12 +43,49 @@ import { ChessBoard } from '../components/ChessBoard';
 import { ClockWidget, formatClock } from '../components/ClockWidget';
 import { TierBadge } from '../components/TierBadge';
 import { useApp } from '../lib/store';
+import { getPack } from '../lib/i18n';
 import { getClientToken, getSocket } from '../lib/socket';
 import { apiFetch } from '../lib/api';
 import { playChessSound } from '../lib/audio';
 import { analyzePositionLocal, pickBotMove, pickBotMoveAsync } from '../lib/engine';
+import { formatMoveForSpeech, parseMoveTextOrSpeech, speakText, startVoiceRecognition } from '../lib/voice';
 
 type PlayMode = 'hub' | 'bot' | 'otb' | 'online' | 'clock' | 'tournaments';
+
+const START_COUNTS: Record<'p' | 'n' | 'b' | 'r' | 'q', number> = { p: 8, n: 2, b: 2, r: 2, q: 1 };
+const MAT_VALUES: Record<'p' | 'n' | 'b' | 'r' | 'q', number> = { p: 1, n: 3, b: 3, r: 5, q: 9 };
+const CAPTURED_GLYPHS_W: Record<'p' | 'n' | 'b' | 'r' | 'q', string> = { q: '♕', r: '♖', b: '♗', n: '♘', p: '♙' };
+const CAPTURED_GLYPHS_B: Record<'p' | 'n' | 'b' | 'r' | 'q', string> = { q: '♛', r: '♜', b: '♝', n: '♞', p: '♟' };
+
+function computeCapturedAndMaterial(c: Chess) {
+  const onBoardW: Record<'p' | 'n' | 'b' | 'r' | 'q', number> = { p: 0, n: 0, b: 0, r: 0, q: 0 };
+  const onBoardB: Record<'p' | 'n' | 'b' | 'r' | 'q', number> = { p: 0, n: 0, b: 0, r: 0, q: 0 };
+  for (const row of c.board()) {
+    for (const cell of row) {
+      if (!cell || cell.type === 'k') continue;
+      if (cell.color === 'w') onBoardW[cell.type] += 1;
+      else onBoardB[cell.type] += 1;
+    }
+  }
+  let scoreW = 0;
+  let scoreB = 0;
+  let capturedByWhite = '';
+  let capturedByBlack = '';
+  for (const pt of ['q', 'r', 'b', 'n', 'p'] as const) {
+    scoreW += onBoardW[pt] * MAT_VALUES[pt];
+    scoreB += onBoardB[pt] * MAT_VALUES[pt];
+    const lostB = Math.max(0, START_COUNTS[pt] - onBoardB[pt]);
+    const lostW = Math.max(0, START_COUNTS[pt] - onBoardW[pt]);
+    capturedByWhite += CAPTURED_GLYPHS_B[pt].repeat(lostB);
+    capturedByBlack += CAPTURED_GLYPHS_W[pt].repeat(lostW);
+  }
+  return {
+    capturedByWhite,
+    capturedByBlack,
+    whiteAdv: Math.max(0, scoreW - scoreB),
+    blackAdv: Math.max(0, scoreB - scoreW),
+  };
+}
 
 interface BlunderAlert {
   severity: 'blunder' | 'mistake';
@@ -63,6 +103,7 @@ interface BlunderAlert {
 
 export const PlayPage: React.FC = () => {
   const { user, settings, effectiveTier, openInAnalyze, setActiveTab } = useApp();
+  const t = getPack(settings.language);
 
   const [mode, setMode] = useState<PlayMode>('hub');
   const [selectedTc, setSelectedTc] = useState<TimeControl>(PRESET_TIME_CONTROLS[4]); // 3+2
@@ -76,6 +117,13 @@ export const PlayPage: React.FC = () => {
   const [rotateTop, setRotateTop] = useState(false);
   const [blunderAlertEnabled, setBlunderAlertEnabled] = useState(true);
   const [blunderAlert, setBlunderAlert] = useState<BlunderAlert | null>(null);
+
+  // Voice & Accessibility state
+  const [voiceListening, setVoiceListening] = useState(false);
+  const [voiceFeedback, setVoiceFeedback] = useState('');
+  const [typedMove, setTypedMove] = useState('');
+  const [liveAnnouncement, setLiveAnnouncement] = useState('');
+  const stopVoiceRef = useRef<(() => void) | null>(null);
 
   // Active local game state (bot / Pass & Play)
   const [chess, setChess] = useState<Chess>(() => new Chess());
@@ -820,6 +868,85 @@ export const PlayPage: React.FC = () => {
       movePairs.push({ num: i / 2 + 1, w: moves[i], b: moves[i + 1] });
     }
 
+    const material = computeCapturedAndMaterial(chess);
+    const topCaptured = topColor === 'w' ? material.capturedByWhite : material.capturedByBlack;
+    const topAdv = topColor === 'w' ? material.whiteAdv : material.blackAdv;
+    const bottomCaptured = bottomColor === 'w' ? material.capturedByWhite : material.capturedByBlack;
+    const bottomAdv = bottomColor === 'w' ? material.whiteAdv : material.blackAdv;
+
+    const announceAndSpeak = (msg: string) => {
+      setLiveAnnouncement(msg);
+      speakText(msg, settings.language, settings.spokenMovesEnabled);
+    };
+
+    const readBoardAloud = () => {
+      const turnText = chess.turn() === 'w' ? t.speech.whiteToMove : t.speech.blackToMove;
+      const lastSan = moves.length ? `Last move: ${moves[moves.length - 1]}. ` : '';
+      const summary = `${lastSan}${turnText} ${opening ? opening.name : ''}`;
+      announceAndSpeak(summary);
+      setVoiceFeedback(summary);
+    };
+
+    const executeTextOrVoice = (raw: string) => {
+      const parsed = parseMoveTextOrSpeech(raw, chess.fen());
+      if (!parsed) {
+        setVoiceFeedback(`Could not parse move: "${raw}"`);
+        playChessSound('error', settings.soundEnabled);
+        return;
+      }
+      if (parsed.type === 'action') {
+        if (parsed.action === 'read') {
+          readBoardAloud();
+        } else if (parsed.action === 'undo' && (mode === 'bot' || mode === 'otb') && !gameOver && moves.length > 0) {
+          const c = new Chess(initialFen);
+          const nextMoves = [...moves];
+          nextMoves.pop();
+          if (mode === 'bot' && nextMoves.length > 0) {
+            const temp = new Chess(initialFen);
+            for (const san of nextMoves) temp.move(san);
+            if (temp.turn() !== playerColor) nextMoves.pop();
+          }
+          for (const san of nextMoves) c.move(san);
+          setChess(c);
+          setMoves(nextMoves);
+          setBlunderAlert(null);
+        } else if (parsed.action === 'resign' && mode === 'bot' && !gameOver) {
+          finishLocalGame(chess, playerColor === 'w' ? '0-1' : '1-0', 'Resignation', moves);
+        }
+        return;
+      }
+      const ok = handleBoardMove({ from: parsed.from, to: parsed.to, promotion: parsed.promotion });
+      if (ok) {
+        setVoiceFeedback(`Played ${parsed.san}`);
+        setTypedMove('');
+        const probe = new Chess(chess.fen());
+        const m = probe.move({ from: parsed.from, to: parsed.to, promotion: parsed.promotion || 'q' });
+        if (m) {
+          const spoken = formatMoveForSpeech(m, settings.language, probe.turn(), probe.inCheck(), probe.isCheckmate(), probe.isDraw());
+          announceAndSpeak(spoken);
+        }
+      }
+    };
+
+    const toggleVoiceMic = () => {
+      if (voiceListening) {
+        stopVoiceRef.current?.();
+        setVoiceListening(false);
+        return;
+      }
+      setVoiceListening(true);
+      setVoiceFeedback(t.play.voiceListening);
+      stopVoiceRef.current = startVoiceRecognition(
+        settings.language,
+        (transcript) => {
+          setVoiceFeedback(`"${transcript}"`);
+          executeTextOrVoice(transcript);
+        },
+        () => setVoiceListening(false),
+        (err) => setVoiceFeedback(err)
+      );
+    };
+
     const boardArrows =
       mode === 'bot' && blunderAlert?.bestFrom && blunderAlert?.bestTo
         ? [{ from: blunderAlert.bestFrom, to: blunderAlert.bestTo, color: '#10b981' }]
@@ -844,12 +971,27 @@ export const PlayPage: React.FC = () => {
 
     return (
       <div className="max-w-7xl mx-auto grid grid-cols-1 lg:grid-cols-12 gap-5 items-start">
+        {/* Screen-reader ARIA live region */}
+        <div className="sr-only" aria-live="assertive" role="status">
+          {liveAnnouncement}
+        </div>
+
         {/* Board Column */}
         <div className="lg:col-span-8 xl:col-span-8 space-y-2.5">
-          {/* Opponent Bar */}
+          {/* Opponent Bar + Captured Pieces & Material Advantage */}
           <div className="flex items-center justify-between gap-2 px-1 max-w-[min(680px,calc(100vh-195px))] mx-auto w-full">
-            <div className="flex items-center gap-2 min-w-0">
+            <div className="flex items-center gap-2 min-w-0 flex-wrap">
               <span className="font-semibold text-sm truncate">{topLabel}</span>
+              {topCaptured && (
+                <span className="text-xs text-[var(--fg-muted)] tracking-tighter" aria-label="Captured pieces">
+                  {topCaptured}
+                </span>
+              )}
+              {topAdv > 0 && (
+                <span className="px-1.5 py-0.5 rounded-md bg-emerald-500/20 text-emerald-400 font-mono-num font-bold text-[11px]">
+                  +{topAdv}
+                </span>
+              )}
               {botThinking && mode === 'bot' && (
                 <span className="text-[11px] px-2 py-0.5 rounded-full bg-emerald-500/15 text-emerald-400 animate-pulse">
                   SF19 thinking…
@@ -894,7 +1036,7 @@ export const PlayPage: React.FC = () => {
                   onClick={undoBlunder}
                   className="px-2.5 py-1 rounded-lg bg-[var(--card)] border border-[var(--border)] text-[var(--fg)] font-semibold hover:bg-[var(--card-hover)] flex items-center gap-1 cursor-pointer"
                 >
-                  <Undo2 size={12} /> Takeback
+                  <Undo2 size={12} /> {t.common.undo}
                 </button>
                 <button
                   onClick={() => setBlunderAlert(null)}
@@ -929,10 +1071,20 @@ export const PlayPage: React.FC = () => {
             />
           </div>
 
-          {/* Bottom Player Bar */}
+          {/* Bottom Player Bar + Captured Pieces & Material Advantage */}
           <div className="flex items-center justify-between gap-2 px-1 max-w-[min(680px,calc(100vh-195px))] mx-auto w-full">
-            <div className="flex items-center gap-2 min-w-0">
+            <div className="flex items-center gap-2 min-w-0 flex-wrap">
               <span className="font-semibold text-sm truncate">{bottomLabel}</span>
+              {bottomCaptured && (
+                <span className="text-xs text-[var(--fg-muted)] tracking-tighter" aria-label="Captured pieces">
+                  {bottomCaptured}
+                </span>
+              )}
+              {bottomAdv > 0 && (
+                <span className="px-1.5 py-0.5 rounded-md bg-emerald-500/20 text-emerald-400 font-mono-num font-bold text-[11px]">
+                  +{bottomAdv}
+                </span>
+              )}
               {premoves.length > 0 && (
                 <span className="text-[11px] px-2 py-0.5 rounded-full bg-emerald-500/20 text-emerald-400">
                   {premoves.length} premove(s)
@@ -944,6 +1096,53 @@ export const PlayPage: React.FC = () => {
               active={!gameOver && moves.length >= 2 && chess.turn() === bottomColor}
             />
           </div>
+
+          {/* Accessible Voice Control + Typed Move Bar (always visible when Voice/TTS/High Contrast enabled, or compact bar) */}
+          {!gameOver && (settings.voiceControlEnabled || settings.spokenMovesEnabled || settings.theme === 'high-contrast') && (
+            <div className="max-w-[min(680px,calc(100vh-195px))] mx-auto w-full sah-card p-3 space-y-2 text-xs">
+              <div className="flex flex-wrap items-center gap-2">
+                <button
+                  onClick={toggleVoiceMic}
+                  className={`px-3 py-2 rounded-xl font-bold flex items-center gap-1.5 cursor-pointer ${
+                    voiceListening
+                      ? 'bg-red-500 text-white animate-pulse'
+                      : 'sah-btn-primary'
+                  }`}
+                >
+                  {voiceListening ? <MicOff size={14} /> : <Mic size={14} />}
+                  {voiceListening ? t.play.voiceListening : t.play.voiceStart}
+                </button>
+                <button
+                  onClick={readBoardAloud}
+                  className="sah-btn-ghost px-3 py-2 flex items-center gap-1.5"
+                >
+                  <Volume2 size={14} /> {t.play.readBoard}
+                </button>
+                <form
+                  onSubmit={(e) => {
+                    e.preventDefault();
+                    if (!typedMove.trim()) return;
+                    executeTextOrVoice(typedMove);
+                  }}
+                  className="flex-1 flex gap-1.5 min-w-[180px]"
+                >
+                  <input
+                    value={typedMove}
+                    onChange={(e) => setTypedMove(e.target.value)}
+                    placeholder={t.play.typeMovePlaceholder}
+                    aria-label={t.play.typeMovePlaceholder}
+                    className="sah-input flex-1 px-3 py-1.5 text-xs font-mono-num"
+                  />
+                  <button type="submit" className="sah-btn-ghost px-3 py-1.5 font-semibold">
+                    {t.play.playMoveBtn}
+                  </button>
+                </form>
+              </div>
+              {voiceFeedback && (
+                <div className="text-[11px] text-[var(--accent)] font-medium">{voiceFeedback}</div>
+              )}
+            </div>
+          )}
         </div>
 
         {/* Right Side Panel */}
@@ -1207,14 +1406,14 @@ export const PlayPage: React.FC = () => {
       {/* Main Action Modes */}
       <section className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3.5">
         <button
-          onClick={() => setBotPanelOpen((o) => !o)}
-          className="sah-card p-5 text-left hover:bg-[var(--card-hover)] transition cursor-pointer space-y-2"
+          onClick={() => setBotPanelOpen(true)}
+          className="sah-card p-5 text-left hover:bg-[var(--card-hover)] transition cursor-pointer space-y-2 border-emerald-500/35"
         >
           <div className="w-10 h-10 rounded-xl bg-emerald-500/15 text-emerald-400 flex items-center justify-center">
             <Bot size={20} />
           </div>
-          <h3 className="font-bold text-base">Play Bots / Maia</h3>
-          <p className="text-xs text-[var(--fg-muted)]">12 offline Stockfish levels + human-like Maia &amp; personalities.</p>
+          <h3 className="font-bold text-base">{t.play.playBots}</h3>
+          <p className="text-xs text-[var(--fg-muted)]">{t.play.playBotsDesc}</p>
         </button>
 
         <button
@@ -1224,8 +1423,8 @@ export const PlayPage: React.FC = () => {
           <div className="w-10 h-10 rounded-xl bg-sky-500/15 text-sky-400 flex items-center justify-center">
             <Users size={20} />
           </div>
-          <h3 className="font-bold text-base">Play in Person</h3>
-          <p className="text-xs text-[var(--fg-muted)]">Offline Pass &amp; Play on one screen with flip or rotate-top pieces.</p>
+          <h3 className="font-bold text-base">{t.play.playOtb}</h3>
+          <p className="text-xs text-[var(--fg-muted)]">{t.play.playOtbDesc}</p>
         </button>
 
         <button
@@ -1235,8 +1434,8 @@ export const PlayPage: React.FC = () => {
           <div className="w-10 h-10 rounded-xl bg-amber-500/15 text-amber-400 flex items-center justify-center">
             <Clock size={20} />
           </div>
-          <h3 className="font-bold text-base">OTB Chess Clock</h3>
-          <p className="text-xs text-[var(--fg-muted)]">Full-screen digital timer with increment &amp; delay modes.</p>
+          <h3 className="font-bold text-base">{t.play.otbClock}</h3>
+          <p className="text-xs text-[var(--fg-muted)]">{t.play.otbClockDesc}</p>
         </button>
 
         <button
@@ -1246,107 +1445,147 @@ export const PlayPage: React.FC = () => {
           <div className="w-10 h-10 rounded-xl bg-orange-500/15 text-orange-400 flex items-center justify-center">
             <Trophy size={20} />
           </div>
-          <h3 className="font-bold text-base">Tournaments</h3>
-          <p className="text-xs text-[var(--fg-muted)]">Hourly Blitz Arenas &amp; fixed-round Swiss events.</p>
+          <h3 className="font-bold text-base">{t.play.tournaments}</h3>
+          <p className="text-xs text-[var(--fg-muted)]">{t.play.tournamentsDesc}</p>
         </button>
       </section>
 
-      {/* Expandable Bot Selector */}
+      {/* Instant Mobile Slide-Up Bottom Sheet / Desktop Modal for Bots */}
       {botPanelOpen && (
-        <section className="sah-card p-5 space-y-4">
-          <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
-            <div>
-              <h3 className="font-bold text-base">Choose Computer Opponent</h3>
-              <p className="text-xs text-[var(--fg-muted)]">Runs 100% locally in your browser — works offline.</p>
-            </div>
-            <div className="flex items-center gap-2 text-xs">
-              <span className="text-[var(--fg-muted)]">Play as:</span>
-              {(['w', 'b'] as const).map((c) => (
+        <div
+          className="fixed inset-0 z-50 bg-black/70 backdrop-blur-sm flex items-end sm:items-center justify-center p-0 sm:p-4"
+          onClick={(e) => {
+            if (e.target === e.currentTarget) setBotPanelOpen(false);
+          }}
+        >
+          <section
+            className="w-full sm:max-w-2xl max-h-[86vh] flex flex-col rounded-t-3xl sm:rounded-3xl bg-[var(--bg-elev)] border-t sm:border border-[var(--border)] shadow-2xl overflow-hidden"
+            role="dialog"
+            aria-modal="true"
+            aria-label={t.play.chooseComputer}
+          >
+            {/* Mobile drag handle + header */}
+            <div className="px-5 pt-3 pb-3 border-b border-[var(--border-subtle)] space-y-2.5">
+              <div className="w-10 h-1 rounded-full bg-white/20 mx-auto sm:hidden" />
+              <div className="flex items-center justify-between gap-2">
+                <div>
+                  <h3 className="font-extrabold text-base">{t.play.chooseComputer}</h3>
+                  <p className="text-xs text-emerald-400">Stockfish 19 WASM · 100% Offline</p>
+                </div>
                 <button
-                  key={c}
-                  onClick={() => setPlayerColor(c)}
-                  className={`px-3 py-1 rounded-lg border cursor-pointer ${
-                    playerColor === c ? 'bg-[var(--accent)] text-[var(--accent-fg)] border-[var(--accent)]' : 'bg-[var(--bg-elev)] border-[var(--border)]'
-                  }`}
+                  onClick={() => setBotPanelOpen(false)}
+                  className="sah-btn-ghost p-2"
+                  aria-label="Close"
                 >
-                  {c === 'w' ? 'White' : 'Black'}
+                  <X size={16} />
                 </button>
-              ))}
-              <button onClick={() => startLocalGame('bot')} className="sah-btn-primary px-4 py-1.5 flex items-center gap-1.5">
-                <Play size={13} /> Start
+              </div>
+
+              <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
+                <div className="flex gap-1.5">
+                  <button
+                    onClick={() => setUseCustomLevel(false)}
+                    className={`px-3 py-1.5 rounded-xl border cursor-pointer font-semibold ${!useCustomLevel ? 'border-[var(--accent)] text-[var(--accent)] bg-[var(--card)]' : 'border-[var(--border)] text-[var(--fg-muted)]'}`}
+                  >
+                    {t.play.personalities}
+                  </button>
+                  <button
+                    onClick={() => setUseCustomLevel(true)}
+                    className={`px-3 py-1.5 rounded-xl border cursor-pointer font-semibold ${useCustomLevel ? 'border-[var(--accent)] text-[var(--accent)] bg-[var(--card)]' : 'border-[var(--border)] text-[var(--fg-muted)]'}`}
+                  >
+                    {t.play.stockfishLevels}
+                  </button>
+                </div>
+
+                <div className="flex items-center gap-1.5">
+                  <span className="text-[var(--fg-muted)]">{t.play.playAs}</span>
+                  {(['w', 'b'] as const).map((c) => (
+                    <button
+                      key={c}
+                      onClick={() => setPlayerColor(c)}
+                      className={`px-3 py-1 rounded-lg border cursor-pointer font-semibold ${
+                        playerColor === c ? 'bg-[var(--accent)] text-[var(--accent-fg)] border-[var(--accent)]' : 'bg-[var(--card)] border-[var(--border)]'
+                      }`}
+                    >
+                      {c === 'w' ? t.common.white : t.common.black}
+                    </button>
+                  ))}
+                </div>
+              </div>
+            </div>
+
+            {/* Scrollable Bot Selection Body */}
+            <div className="p-4 overflow-y-auto flex-1">
+              {useCustomLevel ? (
+                <div className="grid grid-cols-3 sm:grid-cols-4 gap-2">
+                  {STOCKFISH_LEVELS.map((l) => (
+                    <button
+                      key={l.level}
+                      onClick={() => setCustomLevel(l.level)}
+                      className={`p-3 rounded-xl border text-center cursor-pointer transition ${
+                        customLevel === l.level
+                          ? 'bg-[var(--accent)] text-[var(--accent-fg)] border-[var(--accent)]'
+                          : 'bg-[var(--card)] border-[var(--border)]'
+                      }`}
+                    >
+                      <div className="font-bold text-sm">Lvl {l.level}</div>
+                      <div className="text-[11px] opacity-80">~{l.rating}</div>
+                    </button>
+                  ))}
+                </div>
+              ) : (
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                  {BOT_PERSONALITIES.map((b) => {
+                    const locked = b.requiredTier !== 'free' && !canUseAllBots;
+                    return (
+                      <button
+                        key={b.id}
+                        onClick={() => {
+                          if (locked) {
+                            setBotPanelOpen(false);
+                            setActiveTab('settings');
+                            return;
+                          }
+                          setSelectedBot(b);
+                        }}
+                        className={`p-3.5 rounded-2xl border text-left transition cursor-pointer flex items-start gap-3 ${
+                          selectedBot.id === b.id && !locked
+                            ? 'bg-[var(--card-hover)] border-[var(--accent)]'
+                            : 'bg-[var(--card)] border-[var(--border)] hover:bg-[var(--card-hover)]'
+                        }`}
+                      >
+                        <span className="text-2xl">{b.avatarEmoji}</span>
+                        <div className="min-w-0 flex-1 space-y-0.5">
+                          <div className="flex items-center justify-between gap-1">
+                            <span className="font-bold text-sm truncate">{b.name}</span>
+                            <TierBadge tier={b.requiredTier} locked={locked} />
+                          </div>
+                          <div className="text-[11px] text-[var(--accent)] font-medium">
+                            {b.rating} • {b.styleTag}
+                          </div>
+                          <p className="text-[11px] text-[var(--fg-muted)] line-clamp-2">{b.description}</p>
+                        </div>
+                      </button>
+                    );
+                  })}
+                </div>
+              )}
+            </div>
+
+            {/* Sticky Bottom Thumb-Friendly CTA */}
+            <div className="p-4 border-t border-[var(--border-subtle)] bg-[var(--bg-elev)]">
+              <button
+                onClick={() => {
+                  setBotPanelOpen(false);
+                  startLocalGame('bot');
+                }}
+                className="sah-btn-primary w-full py-3 text-sm flex items-center justify-center gap-2 shadow-lg"
+              >
+                <Play size={16} /> {t.play.startBotGame} ({useCustomLevel ? `Stockfish Lvl ${customLevel}` : selectedBot.name})
               </button>
             </div>
-          </div>
-
-          <div className="flex flex-wrap gap-2 text-xs">
-            <button
-              onClick={() => setUseCustomLevel(false)}
-              className={`px-3 py-1.5 rounded-lg border cursor-pointer ${!useCustomLevel ? 'border-[var(--accent)] text-[var(--accent)]' : 'border-[var(--border)] text-[var(--fg-muted)]'}`}
-            >
-              Personalities &amp; Maia
-            </button>
-            <button
-              onClick={() => setUseCustomLevel(true)}
-              className={`px-3 py-1.5 rounded-lg border cursor-pointer ${useCustomLevel ? 'border-[var(--accent)] text-[var(--accent)]' : 'border-[var(--border)] text-[var(--fg-muted)]'}`}
-            >
-              Stockfish Levels (1–12)
-            </button>
-          </div>
-
-          {useCustomLevel ? (
-            <div className="grid grid-cols-4 sm:grid-cols-6 gap-2">
-              {STOCKFISH_LEVELS.map((l) => (
-                <button
-                  key={l.level}
-                  onClick={() => setCustomLevel(l.level)}
-                  className={`p-2.5 rounded-xl border text-center cursor-pointer ${
-                    customLevel === l.level
-                      ? 'bg-[var(--accent)] text-[var(--accent-fg)] border-[var(--accent)]'
-                      : 'bg-[var(--bg-elev)] border-[var(--border)]'
-                  }`}
-                >
-                  <div className="font-bold text-sm">Lvl {l.level}</div>
-                  <div className="text-[10px] opacity-80">~{l.rating}</div>
-                </button>
-              ))}
-            </div>
-          ) : (
-            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2.5">
-              {BOT_PERSONALITIES.map((b) => {
-                const locked = b.requiredTier !== 'free' && !canUseAllBots;
-                return (
-                  <button
-                    key={b.id}
-                    onClick={() => {
-                      if (locked) {
-                        setActiveTab('settings');
-                        return;
-                      }
-                      setSelectedBot(b);
-                    }}
-                    className={`p-3.5 rounded-xl border text-left transition cursor-pointer flex items-start gap-3 ${
-                      selectedBot.id === b.id && !locked
-                        ? 'bg-[var(--card-hover)] border-[var(--accent)]'
-                        : 'bg-[var(--bg-elev)] border-[var(--border)] hover:bg-[var(--card-hover)]'
-                    }`}
-                  >
-                    <span className="text-2xl">{b.avatarEmoji}</span>
-                    <div className="min-w-0 flex-1 space-y-0.5">
-                      <div className="flex items-center justify-between gap-1">
-                        <span className="font-bold text-sm truncate">{b.name}</span>
-                        <TierBadge tier={b.requiredTier} locked={locked} />
-                      </div>
-                      <div className="text-[11px] text-[var(--accent)] font-medium">
-                        {b.rating} • {b.styleTag}
-                      </div>
-                      <p className="text-[11px] text-[var(--fg-muted)] line-clamp-2">{b.description}</p>
-                    </div>
-                  </button>
-                );
-              })}
-            </div>
-          )}
-        </section>
+          </section>
+        </div>
       )}
 
       {/* Challenge by Link */}

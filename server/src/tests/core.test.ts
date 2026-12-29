@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import { Chess } from 'chess.js';
 import {
   BUNDLED_LESSONS,
+  BUNDLED_OPENINGS,
   BUNDLED_PUZZLES,
   TIER_CONFIGS,
   defaultGlicko,
@@ -66,6 +67,17 @@ test('All bundled lesson expected moves are legal', () => {
   }
 });
 
+test('All bundled openings (100+ lines) replay legally from move 1', () => {
+  assert.ok(BUNDLED_OPENINGS.length >= 100, `Expected >= 100 openings, got ${BUNDLED_OPENINGS.length}`);
+  for (const op of BUNDLED_OPENINGS) {
+    const chess = new Chess();
+    for (const san of op.moves) {
+      const m = chess.move(san);
+      assert.ok(m, `Illegal SAN move "${san}" in opening ${op.eco} ${op.name}`);
+    }
+  }
+});
+
 test('Tier config keeps core free and gates Pro features', () => {
   assert.equal(hasFeature('free', 'unlimitedPlay'), true);
   assert.equal(hasFeature('free', 'unlimitedRatedPuzzles'), true);
@@ -76,7 +88,9 @@ test('Tier config keeps core free and gates Pro features', () => {
   assert.equal(TIER_CONFIGS.pro.features.unlimitedGameReview, true);
 });
 
-test('Opening detector identifies Italian Game', () => {
+test('Opening detector identifies Italian Game and Sicilian Dragon Yugoslav Attack', () => {
   const op = detectOpening(['e4', 'e5', 'Nf3', 'Nc6', 'Bc4']);
   assert.equal(op?.eco, 'C50');
+  const yug = detectOpening(['e4', 'c5', 'Nf3', 'd6', 'd4', 'cxd4', 'Nxd4', 'Nf6', 'Nc3', 'g6', 'Be3', 'Bg7', 'f3', 'O-O', 'Qd2', 'Nc6']);
+  assert.equal(yug?.eco, 'B76');
 });

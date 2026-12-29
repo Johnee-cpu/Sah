@@ -37,6 +37,7 @@ const PALETTES: Record<BoardPalette, { light: string; dark: string; lightLabel: 
   slate:    { light: '#dee3ea', dark: '#5b6c82', lightLabel: '#5b6c82', darkLabel: '#dee3ea' },
   ice:      { light: '#e8f1f8', dark: '#4d7ea8', lightLabel: '#4d7ea8', darkLabel: '#e8f1f8' },
   mahogany: { light: '#f3e1cc', dark: '#7c4036', lightLabel: '#7c4036', darkLabel: '#f3e1cc' },
+  'high-contrast': { light: '#ffffff', dark: '#1f2937', lightLabel: '#000000', darkLabel: '#ffd700' },
 };
 
 const FILES = ['a', 'b', 'c', 'd', 'e', 'f', 'g', 'h'];
@@ -286,12 +287,57 @@ export const ChessBoard: React.FC<ChessBoardProps> = ({
     }
   };
 
+  const [focusedSq, setFocusedSq] = useState<Square | null>(null);
+
+  const handleBoardKeyDown = (e: React.KeyboardEvent) => {
+    if (!interactive) return;
+    const current = focusedSq ?? (orientation === 'w' ? 'e2' : 'e7');
+    const fIdx = displayFiles.indexOf(current[0]);
+    const rIdx = displayRanks.indexOf(current[1]);
+    if (e.key === 'ArrowRight') {
+      e.preventDefault();
+      setFocusedSq(`${displayFiles[Math.min(7, fIdx + 1)]}${displayRanks[rIdx]}` as Square);
+    } else if (e.key === 'ArrowLeft') {
+      e.preventDefault();
+      setFocusedSq(`${displayFiles[Math.max(0, fIdx - 1)]}${displayRanks[rIdx]}` as Square);
+    } else if (e.key === 'ArrowUp') {
+      e.preventDefault();
+      setFocusedSq(`${displayFiles[fIdx]}${displayRanks[Math.max(0, rIdx - 1)]}` as Square);
+    } else if (e.key === 'ArrowDown') {
+      e.preventDefault();
+      setFocusedSq(`${displayFiles[fIdx]}${displayRanks[Math.min(7, rIdx + 1)]}` as Square);
+    } else if (e.key === 'Enter' || e.key === ' ') {
+      e.preventDefault();
+      if (selected && selected !== current) {
+        const selPiece = boardMap.get(selected);
+        if (selPiece && (allowedColor === 'both' || selPiece.color === allowedColor)) {
+          if (chess.moves({ square: selected, verbose: true }).some((m) => m.to === current)) {
+            attemptMove(selected, current);
+            return;
+          }
+        }
+      }
+      const p = boardMap.get(current);
+      if (p && (allowedColor === 'both' || p.color === allowedColor)) {
+        setSelected(current);
+      } else {
+        setSelected(null);
+      }
+    } else if (e.key === 'Escape') {
+      setSelected(null);
+    }
+  };
+
   const allArrows = [...arrows, ...userArrows];
 
   return (
     <div
       className={`relative select-none touch-none w-full aspect-square rounded-xl overflow-hidden shadow-lg border border-[var(--border)] sah-board-surface ${className}`}
       ref={boardRef}
+      tabIndex={interactive ? 0 : -1}
+      role="grid"
+      aria-label="Chess board — use arrow keys to move focus and Enter to select or move a piece"
+      onKeyDown={handleBoardKeyDown}
       onContextMenu={(e) => e.preventDefault()}
       onPointerMove={handlePointerMove}
       onPointerUp={handlePointerUp}
@@ -309,6 +355,7 @@ export const ChessBoard: React.FC<ChessBoardProps> = ({
             const piece = boardMap.get(sq);
             const isLast = lastMove && (lastMove.from === sq || lastMove.to === sq);
             const isSel = selected === sq;
+            const isFocused = focusedSq === sq;
             const isCheck = kingInCheckSquare === sq;
             const isTarget = legalTargets.has(sq);
             const isUserHl = userHighlights.has(sq);
@@ -336,9 +383,15 @@ export const ChessBoard: React.FC<ChessBoardProps> = ({
               <div
                 key={sq}
                 data-square={sq}
+                role="gridcell"
+                aria-label={piece ? `${sq}, ${piece.color === 'w' ? 'White' : 'Black'} ${piece.type}` : `${sq}, empty`}
                 onPointerDown={(e) => handlePointerDown(e, sq)}
                 className="relative flex items-center justify-center cursor-pointer"
-                style={{ backgroundColor: bg }}
+                style={{
+                  backgroundColor: bg,
+                  outline: isFocused ? '3px solid #ffd700' : undefined,
+                  outlineOffset: isFocused ? '-3px' : undefined,
+                }}
               >
                 <div className="absolute inset-0 pointer-events-none" style={overlayStyle} />
 

@@ -2,6 +2,7 @@ import React, { createContext, useContext, useEffect, useState, useCallback } fr
 import { onAuthStateChanged } from 'firebase/auth';
 import type {
   BoardPalette,
+  LanguageCode,
   MoveInputMode,
   PieceSetId,
   ThemeMode,
@@ -9,6 +10,7 @@ import type {
   UserPublic,
 } from '@sah/shared';
 import { apiFetch } from './api';
+import { ensureAudioUnlocked } from './audio';
 import { auth } from './firebase';
 import { getClientToken, getSocket } from './socket';
 
@@ -23,12 +25,15 @@ export interface AppSettings {
   showLegalMoves: boolean;
   zenMode: boolean;
   offlinePuzzleCount: number;
+  language: LanguageCode;
+  voiceControlEnabled: boolean;
+  spokenMovesEnabled: boolean;
 }
 
 const DEFAULT_SETTINGS: AppSettings = {
   theme: 'dark',
   boardPalette: 'emerald',
-  pieceSet: 'modern',
+  pieceSet: 'staunton',
   moveInput: 'both',
   premoves: true,
   soundEnabled: true,
@@ -36,6 +41,9 @@ const DEFAULT_SETTINGS: AppSettings = {
   showLegalMoves: true,
   zenMode: false,
   offlinePuzzleCount: 24,
+  language: 'en',
+  voiceControlEnabled: false,
+  spokenMovesEnabled: false,
 };
 
 interface DailyUsageState {
@@ -64,6 +72,9 @@ interface AppContextValue {
   setLiveSpectateId: (id: string | null) => void;
   showAuthModal: boolean;
   setShowAuthModal: (v: boolean) => void;
+  showSplash: boolean;
+  dismissSplash: () => void;
+  replaySplash: () => void;
 }
 
 export type TabId = 'play' | 'puzzles' | 'learn' | 'analyze' | 'watch' | 'community' | 'settings';
@@ -83,6 +94,32 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
   const [liveSpectateId, setLiveSpectateId] = useState<string | null>(null);
   const [showAuthModal, setShowAuthModal] = useState(false);
 
+  // Show 5s chess-motif splash once per session (auto-skipped when joining a ?challenge= link)
+  const [showSplash, setShowSplash] = useState<boolean>(() => {
+    try {
+      if (typeof window === 'undefined') return false;
+      const params = new URLSearchParams(window.location.search);
+      if (params.get('challenge')) return false;
+      if (sessionStorage.getItem('sah_splash_seen') === '1') return false;
+      return true;
+    } catch {
+      return false;
+    }
+  });
+
+  const dismissSplash = useCallback(() => {
+    setShowSplash(false);
+    try {
+      sessionStorage.setItem('sah_splash_seen', '1');
+    } catch {
+      // ignore
+    }
+  }, []);
+
+  const replaySplash = useCallback(() => {
+    setShowSplash(true);
+  }, []);
+
   const [settings, setSettings] = useState<AppSettings>(() => {
     try {
       const raw = localStorage.getItem('sah_settings');
@@ -101,15 +138,24 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
   }, []);
 
   useEffect(() => {
+    ensureAudioUnlocked();
+  }, []);
+
+  useEffect(() => {
     document.documentElement.setAttribute('data-theme', settings.theme);
+    document.documentElement.setAttribute('lang', settings.language);
     const meta = document.querySelector('meta[name="theme-color"]');
     if (meta) {
       meta.setAttribute(
         'content',
-        settings.theme === 'amoled' ? '#000000' : settings.theme === 'light' ? '#f4f1ea' : '#0c1116'
+        settings.theme === 'amoled' || settings.theme === 'high-contrast'
+          ? '#000000'
+          : settings.theme === 'light'
+            ? '#f4f1ea'
+            : '#080c11'
       );
     }
-  }, [settings.theme]);
+  }, [settings.theme, settings.language]);
 
   const refreshUser = useCallback(async () => {
     if (!auth.currentUser) {
@@ -216,6 +262,9 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
         setLiveSpectateId,
         showAuthModal,
         setShowAuthModal,
+        showSplash,
+        dismissSplash,
+        replaySplash,
       }}
     >
       {children}
