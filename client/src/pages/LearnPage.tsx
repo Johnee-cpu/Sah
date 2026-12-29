@@ -310,31 +310,31 @@ export const LearnPage: React.FC = () => {
     <div className="max-w-6xl mx-auto space-y-5">
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
-          <h1 className="text-2xl font-extrabold flex items-center gap-2"><GraduationCap size={24} className="text-[var(--accent)]" /> Learn &amp; Study</h1>
-          <p className="text-xs text-[var(--fg-muted)]">Guided interactive courses, editable Studies, Opening Explorer, Coordinates &amp; Endgames.</p>
+          <h1 className="text-2xl font-extrabold flex items-center gap-2"><GraduationCap size={24} className="text-[var(--accent)]" /> {t.learn.title}</h1>
+          <p className="text-xs text-[var(--fg-muted)]">{t.learn.subtitle}</p>
         </div>
 
         <div className="flex flex-wrap gap-1.5 text-xs">
           {[
-            { id: 'lessons', label: 'Lessons', icon: GraduationCap },
-            { id: 'trainer', label: 'Opening Trainer', icon: Sparkles },
-            { id: 'studies', label: 'Studies', icon: BookOpen },
-            { id: 'explorer', label: 'Explorer', icon: Compass },
-            { id: 'coords', label: 'Coordinates', icon: Crosshair },
-            { id: 'endgames', label: 'Endgames', icon: Target },
-          ].map((t) => {
-            const Icon = t.icon;
+            { id: 'lessons', label: t.learn.lessons, icon: GraduationCap },
+            { id: 'trainer', label: t.learn.openingTrainer, icon: Sparkles },
+            { id: 'studies', label: t.learn.studies, icon: BookOpen },
+            { id: 'explorer', label: t.learn.explorer, icon: Compass },
+            { id: 'coords', label: t.learn.coords, icon: Crosshair },
+            { id: 'endgames', label: t.learn.endgames, icon: Target },
+          ].map((tab) => {
+            const Icon = tab.icon;
             return (
               <button
-                key={t.id}
-                onClick={() => setSub(t.id as LearnSubTab)}
+                key={tab.id}
+                onClick={() => setSub(tab.id as LearnSubTab)}
                 className={`px-3 py-1.5 rounded-xl border flex items-center gap-1.5 font-medium cursor-pointer ${
-                  sub === t.id
+                  sub === tab.id
                     ? 'bg-[var(--accent)] text-[var(--accent-fg)] border-[var(--accent)]'
                     : 'bg-[var(--card)] border-[var(--border)] hover:bg-[var(--card-hover)]'
                 }`}
               >
-                <Icon size={13} /> {t.label}
+                <Icon size={13} /> {tab.label}
               </button>
             );
           })}
@@ -344,7 +344,7 @@ export const LearnPage: React.FC = () => {
       {/* OPENING TRAINER (FROM MOVE 1) */}
       {sub === 'trainer' && (
         <div className="grid grid-cols-1 lg:grid-cols-12 gap-5 items-start">
-          <div className="lg:col-span-7 max-w-[min(620px,calc(100vh-220px))] mx-auto w-full space-y-2.5">
+          <div className="lg:col-span-7 lg:sticky lg:top-0 max-w-[min(620px,calc(100vh-220px))] mx-auto w-full space-y-2.5">
             <ChessBoard
               fen={trainerChess.fen()}
               orientation={trainerSide}
@@ -364,13 +364,13 @@ export const LearnPage: React.FC = () => {
                 disabled={trainerDone}
                 className="sah-btn-ghost px-3 py-2 flex items-center gap-1.5"
               >
-                <Lightbulb size={13} /> Hint
+                <Lightbulb size={13} /> {t.common.hint}
               </button>
               <button
                 onClick={() => resetTrainer(trainerIdx, trainerSide)}
                 className="sah-btn-ghost px-3 py-2 flex items-center gap-1.5"
               >
-                <RotateCw size={13} /> Restart Move 1
+                <RotateCw size={13} /> {t.learn.restartMove1}
               </button>
               <button
                 onClick={() => {
@@ -379,7 +379,7 @@ export const LearnPage: React.FC = () => {
                 }}
                 className="sah-btn-ghost px-3 py-2 flex items-center gap-1.5 ml-auto"
               >
-                <Shuffle size={13} /> Random Opening
+                <Shuffle size={13} /> {t.learn.randomOpening}
               </button>
             </div>
           </div>
@@ -388,10 +388,10 @@ export const LearnPage: React.FC = () => {
             <div className="sah-card p-5 space-y-3">
               <div className="flex items-center justify-between text-xs">
                 <span className="font-bold uppercase text-[var(--accent)]">
-                  {trainerOpening.eco} • From Move 1
+                  {trainerOpening.eco} • {t.learn.fromMove1}
                 </span>
                 <span className="font-mono-num text-[var(--fg-muted)]">
-                  Ply {trainerPly} / {trainerOpening.moves.length}
+                  {t.learn.ply} {trainerPly} / {trainerOpening.moves.length}
                 </span>
               </div>
               <h2 className="text-lg font-bold">{trainerOpening.name}</h2>
@@ -399,7 +399,7 @@ export const LearnPage: React.FC = () => {
 
               {/* Side picker */}
               <div className="flex items-center gap-2 text-xs pt-1">
-                <span className="text-[var(--fg-muted)]">Train as:</span>
+                <span className="text-[var(--fg-muted)]">{t.learn.trainAs}</span>
                 {(['w', 'b'] as const).map((side) => (
                   <button
                     key={side}
@@ -410,11 +410,11 @@ export const LearnPage: React.FC = () => {
                         : 'bg-[var(--bg-elev)] border-[var(--border)]'
                     }`}
                   >
-                    {side === 'w' ? 'White' : 'Black'}
+                    {side === 'w' ? t.common.white : t.common.black}
                   </button>
                 ))}
                 <span className="ml-auto font-mono-num text-[var(--fg-muted)]">
-                  Streak: <strong className="text-[var(--accent)]">{trainerStreak}</strong>
+                  {t.learn.streak}: <strong className="text-[var(--accent)]">{trainerStreak}</strong>
                 </span>
               </div>
 
@@ -457,13 +457,13 @@ export const LearnPage: React.FC = () => {
                     onClick={() => resetTrainer(trainerIdx, trainerSide)}
                     className="sah-btn-ghost py-2 flex items-center justify-center gap-1"
                   >
-                    <RotateCw size={13} /> Drill Again
+                    <RotateCw size={13} /> {t.learn.drillAgain}
                   </button>
                   <button
                     onClick={() => resetTrainer((trainerIdx + 1) % TRAINABLE_OPENINGS.length, trainerSide)}
                     className="sah-btn-primary py-2"
                   >
-                    Next Opening →
+                    {t.learn.nextOpening}
                   </button>
                 </div>
               )}
@@ -575,7 +575,7 @@ export const LearnPage: React.FC = () => {
       {/* LESSONS */}
       {sub === 'lessons' && (
         <div className="grid grid-cols-1 lg:grid-cols-12 gap-5 items-start">
-          <div className="lg:col-span-6 max-w-[min(600px,calc(100vh-220px))] mx-auto w-full">
+          <div className="lg:col-span-6 lg:sticky lg:top-0 max-w-[min(600px,calc(100vh-220px))] mx-auto w-full">
             <ChessBoard
               fen={lessonChess.fen()}
               onMove={handleLessonMove}
@@ -591,7 +591,7 @@ export const LearnPage: React.FC = () => {
             <div className="sah-card p-5 space-y-3">
               <div className="flex items-center justify-between text-xs text-[var(--fg-muted)]">
                 <span>{currentCourse.category} • {currentCourse.level}</span>
-                <span>Step {stepIdx + 1} / {currentCourse.steps.length}</span>
+                <span>{stepIdx + 1} / {currentCourse.steps.length}</span>
               </div>
               <h2 className="text-lg font-bold">{currentStep.title}</h2>
               <p className="text-sm text-[var(--fg-muted)]">{currentStep.instruction}</p>
@@ -609,17 +609,17 @@ export const LearnPage: React.FC = () => {
 
               <div className="flex gap-2 pt-1 text-xs">
                 <button
-                  onClick={() => setLessonMsg(`Hint: ${currentStep.hint}`)}
+                  onClick={() => setLessonMsg(`${t.common.hint}: ${currentStep.hint}`)}
                   className="sah-btn-ghost px-3 py-2"
                 >
-                  Show Hint
+                  {t.common.hint}
                 </button>
                 {stepIdx + 1 < currentCourse.steps.length && (
                   <button
                     onClick={() => setStepIdx((s) => s + 1)}
                     className="sah-btn-primary px-4 py-2"
                   >
-                    Next Step →
+                    {t.common.next} →
                   </button>
                 )}
               </div>
@@ -649,16 +649,16 @@ export const LearnPage: React.FC = () => {
         <div className="grid grid-cols-1 lg:grid-cols-12 gap-5 items-start">
           <div className="lg:col-span-4 space-y-3">
             <form onSubmit={createStudy} className="sah-card p-4 space-y-2.5">
-              <h3 className="text-xs font-bold uppercase tracking-wider text-[var(--fg-muted)]">Create New Study</h3>
+              <h3 className="text-xs font-bold uppercase tracking-wider text-[var(--fg-muted)]">{t.learn.studies}</h3>
               <div className="flex gap-2">
                 <input
                   value={newStudyTitle}
                   onChange={(e) => setNewStudyTitle(e.target.value)}
-                  placeholder="Study title (e.g., Caro-Kann Prep)"
+                  placeholder="Study title…"
                   className="sah-input flex-1 px-3 py-2 text-xs"
                 />
                 <button type="submit" className="sah-btn-primary px-3 py-2 text-xs flex items-center gap-1">
-                  <Plus size={14} /> Add
+                  <Plus size={14} /> {t.common.add}
                 </button>
               </div>
               {studyMsg && <p className="text-xs text-[var(--accent)]">{studyMsg}</p>}
@@ -678,7 +678,7 @@ export const LearnPage: React.FC = () => {
                   }`}
                 >
                   <div className="font-bold text-sm">{s.title}</div>
-                  <div className="text-xs text-[var(--fg-muted)]">by {s.ownerName} • {s.chapters.length} chapter(s)</div>
+                  <div className="text-xs text-[var(--fg-muted)]">{s.ownerName} • {s.chapters.length}</div>
                 </button>
               ))}
             </div>
@@ -718,7 +718,7 @@ export const LearnPage: React.FC = () => {
                   <div className="space-y-3 text-xs">
                     <div>
                       <div className="font-semibold text-[var(--fg-muted)] mb-1">PGN</div>
-                      <div className="p-2.5 rounded-xl bg-[var(--bg)] border border-[var(--border)] font-mono-num">{activeChapter.pgn || '(Empty chapter)'}</div>
+                      <div className="p-2.5 rounded-xl bg-[var(--bg)] border border-[var(--border)] font-mono-num">{activeChapter.pgn || '—'}</div>
                     </div>
                     <div>
                       <div className="font-semibold text-[var(--fg-muted)] mb-1">Notes</div>
@@ -727,7 +727,7 @@ export const LearnPage: React.FC = () => {
                         value={chapterNotes}
                         onChange={(e) => setChapterNotes(e.target.value)}
                         className="sah-input w-full p-2.5 text-xs"
-                        placeholder="Add annotations or plans..."
+                        placeholder="…"
                       />
                     </div>
                     {user && activeStudy.ownerId === user.id && (
@@ -735,23 +735,23 @@ export const LearnPage: React.FC = () => {
                         <input
                           value={newChapterTitle}
                           onChange={(e) => setNewChapterTitle(e.target.value)}
-                          placeholder="New chapter name…"
+                          placeholder="…"
                           className="sah-input flex-1 px-2.5 py-1.5"
                         />
-                        <button onClick={addChapter} className="sah-btn-primary px-3 py-1.5">+ Chapter</button>
+                        <button onClick={addChapter} className="sah-btn-primary px-3 py-1.5">+ {t.common.add}</button>
                       </div>
                     )}
                     <button
                       onClick={() => openInAnalyze({ initialFen: activeChapter.fen, moves: [] })}
                       className="sah-btn-ghost w-full py-2"
                     >
-                      Open Position in Analyze
+                      {t.watch.openInAnalyze}
                     </button>
                   </div>
                 </div>
               </div>
             ) : (
-              <div className="sah-card p-8 text-center text-sm text-[var(--fg-muted)]">Select or create a study to browse chapters.</div>
+              <div className="sah-card p-8 text-center text-sm text-[var(--fg-muted)]">{t.learn.studies}</div>
             )}
           </div>
         </div>
@@ -760,7 +760,7 @@ export const LearnPage: React.FC = () => {
       {/* OPENING EXPLORER */}
       {sub === 'explorer' && (
         <div className="grid grid-cols-1 lg:grid-cols-12 gap-5 items-start">
-          <div className="lg:col-span-6 max-w-[520px] mx-auto w-full space-y-2.5">
+          <div className="lg:col-span-6 lg:sticky lg:top-0 max-w-[min(520px,calc(100vh-220px))] mx-auto w-full space-y-2.5">
             <ChessBoard
               fen={expChess.fen()}
               onMove={(mv) => {
@@ -786,19 +786,19 @@ export const LearnPage: React.FC = () => {
                 }}
                 className="sah-btn-ghost px-3 py-2"
               >
-                Undo
+                {t.common.undo}
               </button>
               <button
                 onClick={() => { setExpChess(new Chess()); setExpMoves([]); }}
                 className="sah-btn-ghost px-3 py-2"
               >
-                Reset
+                {t.common.reset}
               </button>
               <button
                 onClick={() => setLiveSync((v) => !v)}
                 className={`sah-btn-ghost px-3 py-2 ml-auto ${liveSync ? 'border-[var(--accent)] text-[var(--accent)]' : ''}`}
               >
-                Lichess Live DB: {liveSync ? 'ON' : 'OFF'}
+                Lichess: {liveSync ? t.common.on : t.common.off}
               </button>
             </div>
           </div>
@@ -807,15 +807,15 @@ export const LearnPage: React.FC = () => {
             <div className="sah-card p-5 space-y-3">
               <div className="flex items-center justify-between">
                 <span className="text-xs font-bold uppercase text-[var(--accent)]">{currentOpening?.eco || 'START'}</span>
-                <span className="font-mono-num text-xs text-[var(--fg-muted)]">{expMoves.join(' ') || 'Starting position'}</span>
+                <span className="font-mono-num text-xs text-[var(--fg-muted)]">{expMoves.join(' ') || t.analyze.startPos}</span>
               </div>
-              <h2 className="text-lg font-bold">{currentOpening?.name || 'Explore Any Opening'}</h2>
-              <p className="text-xs text-[var(--fg-muted)]">{currentOpening?.description || 'Play moves on the board or click a theory line below.'}</p>
+              <h2 className="text-lg font-bold">{currentOpening?.name || t.learn.explorer}</h2>
+              <p className="text-xs text-[var(--fg-muted)]">{currentOpening?.description || t.analyze.movesEmpty}</p>
 
               <div className="space-y-1.5 pt-2 border-t border-[var(--border-subtle)]">
-                <div className="text-xs font-bold text-[var(--fg-muted)] uppercase">Sah Bundled ECO Moves</div>
+                <div className="text-xs font-bold text-[var(--fg-muted)] uppercase">ECO</div>
                 {bookMoves.length === 0 ? (
-                  <p className="text-xs text-[var(--fg-muted)]">No deeper lines in local ECO book — toggle Lichess Live DB for millions of games.</p>
+                  <p className="text-xs text-[var(--fg-muted)]">—</p>
                 ) : (
                   bookMoves.map((bm) => (
                     <button
@@ -836,7 +836,7 @@ export const LearnPage: React.FC = () => {
 
               {liveSync && lichessBook.length > 0 && (
                 <div className="space-y-1.5 pt-3 border-t border-[var(--border-subtle)]">
-                  <div className="text-xs font-bold text-[var(--gold)] uppercase">Lichess Community Stats</div>
+                  <div className="text-xs font-bold text-[var(--gold)] uppercase">Lichess</div>
                   {lichessBook.map((lm) => {
                     const tot = lm.white + lm.draws + lm.black || 1;
                     const wp = Math.round((lm.white / tot) * 100);
@@ -854,7 +854,7 @@ export const LearnPage: React.FC = () => {
                       >
                         <div className="flex justify-between font-mono-num">
                           <strong>{lm.san}</strong>
-                          <span className="text-[var(--fg-muted)]">{tot.toLocaleString()} games</span>
+                          <span className="text-[var(--fg-muted)]">{tot.toLocaleString()} {t.common.games}</span>
                         </div>
                         <div className="h-2 rounded-full overflow-hidden flex">
                           <div style={{ width: `${wp}%` }} className="bg-slate-200" />
@@ -869,7 +869,7 @@ export const LearnPage: React.FC = () => {
             </div>
 
             <div className="sah-card p-4 space-y-2">
-              <div className="text-xs font-bold uppercase text-[var(--fg-muted)]">Popular Openings</div>
+              <div className="text-xs font-bold uppercase text-[var(--fg-muted)]">{t.learn.openingLibrary}</div>
               <div className="flex flex-wrap gap-1.5">
                 {BUNDLED_OPENINGS.slice(0, 10).map((o) => (
                   <button
@@ -894,7 +894,7 @@ export const LearnPage: React.FC = () => {
       {/* COORDINATES TRAINER */}
       {sub === 'coords' && (
         <div className="grid grid-cols-1 lg:grid-cols-12 gap-5 items-start">
-          <div className="lg:col-span-6 max-w-[500px] mx-auto w-full relative">
+          <div className="lg:col-span-6 lg:sticky lg:top-0 max-w-[min(500px,calc(100vh-220px))] mx-auto w-full relative">
             <ChessBoard
               fen={STANDARD_FEN}
               orientation={coordOrient}

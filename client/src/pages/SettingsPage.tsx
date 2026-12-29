@@ -26,16 +26,16 @@ import { getPack, LANGUAGE_LIST } from '../lib/i18n';
 import { ChessBoard } from '../components/ChessBoard';
 import { TierBadge } from '../components/TierBadge';
 import { stockfishClient, type EngineStatus } from '../lib/stockfishWorker';
-import { isVoiceRecognitionSupported, speakText } from '../lib/voice';
+import { isVoiceRecognitionSupported, speakImmediate } from '../lib/voice';
 import { playChessSound } from '../lib/audio';
 
-const BOARD_PALETTES: Array<{ id: BoardPalette; label: string; locked?: boolean }> = [
-  { id: 'emerald', label: 'Emerald' },
-  { id: 'walnut', label: 'Walnut' },
-  { id: 'high-contrast', label: 'High Contrast (Free)' },
-  { id: 'slate', label: 'Slate', locked: true },
-  { id: 'ice', label: 'Ice', locked: true },
-  { id: 'mahogany', label: 'Mahogany', locked: true },
+const BOARD_PALETTE_IDS: Array<{ id: BoardPalette; locked?: boolean }> = [
+  { id: 'emerald' },
+  { id: 'walnut' },
+  { id: 'high-contrast' },
+  { id: 'slate', locked: true },
+  { id: 'ice', locked: true },
+  { id: 'mahogany', locked: true },
 ];
 
 export const SettingsPage: React.FC = () => {
@@ -105,7 +105,7 @@ export const SettingsPage: React.FC = () => {
             <div className="space-y-2 text-xs">
               <div className="font-semibold text-[var(--fg-muted)]">{t.settings.boardPalette}</div>
               <div className="flex flex-wrap gap-2">
-                {BOARD_PALETTES.map((p) => {
+                {BOARD_PALETTE_IDS.map((p) => {
                   const locked = Boolean(p.locked && !extraThemes);
                   return (
                     <button
@@ -117,7 +117,7 @@ export const SettingsPage: React.FC = () => {
                           : 'border-[var(--border)] bg-[var(--bg-elev)]'
                       } ${locked ? 'opacity-60' : ''}`}
                     >
-                      <span>{p.label}</span>
+                      <span>{t.settings.palettes[p.id]}</span>
                       {locked && <TierBadge tier="plus" locked />}
                     </button>
                   );
@@ -132,13 +132,13 @@ export const SettingsPage: React.FC = () => {
                   <button
                     key={ps}
                     onClick={() => updateSettings({ pieceSet: ps })}
-                    className={`py-2 rounded-xl border capitalize font-semibold cursor-pointer ${
+                    className={`py-2 rounded-xl border font-semibold cursor-pointer ${
                       settings.pieceSet === ps
                         ? 'bg-[var(--accent)] text-[var(--accent-fg)] border-[var(--accent)]'
                         : 'bg-[var(--bg-elev)] border-[var(--border)]'
                     }`}
                   >
-                    {ps}
+                    {t.settings.pieces[ps]}
                   </button>
                 ))}
               </div>
@@ -163,7 +163,7 @@ export const SettingsPage: React.FC = () => {
                     onClick={() => {
                       updateSettings({ language: lp.code });
                       if (settings.spokenMovesEnabled) {
-                        speakText(lp.nativeName, lp.code, true);
+                        void speakImmediate(lp.nativeName, lp.code, true, settings.speechRate);
                       }
                     }}
                     className={`p-2.5 rounded-xl border text-left cursor-pointer transition ${
@@ -196,7 +196,7 @@ export const SettingsPage: React.FC = () => {
                 </div>
                 <div className="text-[11px] text-[var(--fg-muted)]">
                   {t.settings.voiceControlDesc}
-                  {!voiceSupported && ' (Browser mic API unavailable — typed move box always works.)'}
+                  {!voiceSupported && ` (${t.settings.voiceUnsupportedNote})`}
                 </div>
               </div>
               <input
@@ -220,11 +220,69 @@ export const SettingsPage: React.FC = () => {
                 onChange={(e) => {
                   const on = e.target.checked;
                   updateSettings({ spokenMovesEnabled: on });
-                  if (on) speakText(t.speech.yourTurn, settings.language, true);
+                  if (on) void speakImmediate(t.speech.yourTurn, settings.language, true, settings.speechRate);
                 }}
                 className="w-4 h-4 accent-[var(--accent)] shrink-0"
               />
             </label>
+
+            {/* Speech Speed Selector */}
+            <div className="p-3 rounded-xl bg-[var(--bg-elev)] border border-[var(--border)] space-y-2">
+              <div className="font-bold">{t.settings.speechRate}</div>
+              <div className="grid grid-cols-3 gap-2">
+                {[
+                  { rate: 0.75, label: t.settings.speechSlow },
+                  { rate: 0.9, label: t.settings.speechNormal },
+                  { rate: 1.05, label: t.settings.speechFast },
+                ].map((opt) => (
+                  <button
+                    key={opt.rate}
+                    type="button"
+                    onClick={() => {
+                      updateSettings({ speechRate: opt.rate });
+                      if (settings.spokenMovesEnabled) {
+                        void speakImmediate(t.speech.yourTurn, settings.language, true, opt.rate);
+                      }
+                    }}
+                    className={`py-1.5 px-2 rounded-lg border font-semibold cursor-pointer ${
+                      Math.abs(settings.speechRate - opt.rate) < 0.05
+                        ? 'bg-[var(--accent)] text-[var(--accent-fg)] border-[var(--accent)]'
+                        : 'bg-[var(--card)] border-[var(--border)]'
+                    }`}
+                  >
+                    {opt.label}
+                  </button>
+                ))}
+              </div>
+            </div>
+
+            {/* Pause After Spoken Move Selector (Critical for Blind Users) */}
+            <div className="p-3 rounded-xl bg-[var(--bg-elev)] border border-[var(--border)] space-y-2">
+              <div>
+                <div className="font-bold">{t.settings.moveSpeechPause}</div>
+                <div className="text-[11px] text-[var(--fg-muted)]">{t.settings.moveSpeechPauseDesc}</div>
+              </div>
+              <div className="grid grid-cols-3 gap-2">
+                {[
+                  { ms: 800, label: t.settings.pauseShort },
+                  { ms: 1400, label: t.settings.pauseMedium },
+                  { ms: 2400, label: t.settings.pauseLong },
+                ].map((opt) => (
+                  <button
+                    key={opt.ms}
+                    type="button"
+                    onClick={() => updateSettings({ moveSpeechPauseMs: opt.ms })}
+                    className={`py-1.5 px-2 rounded-lg border font-semibold cursor-pointer ${
+                      settings.moveSpeechPauseMs === opt.ms
+                        ? 'bg-[var(--accent)] text-[var(--accent-fg)] border-[var(--accent)]'
+                        : 'bg-[var(--card)] border-[var(--border)]'
+                    }`}
+                  >
+                    {opt.label}
+                  </button>
+                ))}
+              </div>
+            </div>
 
             <div className="p-3 rounded-xl bg-[var(--bg)] border border-[var(--border-subtle)] text-[11px] text-[var(--fg-muted)]">
               {t.settings.keyboardNav}
@@ -238,25 +296,25 @@ export const SettingsPage: React.FC = () => {
             </h2>
 
             <div className="flex items-center justify-between">
-              <span className="font-medium">Move Input</span>
+              <span className="font-medium">{t.settings.moveInput}</span>
               <select
                 value={settings.moveInput}
                 onChange={(e) => updateSettings({ moveInput: e.target.value as MoveInputMode })}
                 className="sah-input px-3 py-1.5"
               >
-                <option value="both">Drag &amp; Tap</option>
-                <option value="drag">Drag Only</option>
-                <option value="tap">Tap Only</option>
-                <option value="release">Move on Release</option>
+                <option value="both">{t.settings.dragAndTap}</option>
+                <option value="drag">{t.settings.dragOnly}</option>
+                <option value="tap">{t.settings.tapOnly}</option>
+                <option value="release">{t.settings.moveOnRelease}</option>
               </select>
             </div>
 
             {[
-              { key: 'premoves' as const, label: 'Enable Multi-Premoves' },
+              { key: 'premoves' as const, label: t.settings.enablePremoves },
               { key: 'soundEnabled' as const, label: t.settings.soundEffects },
-              { key: 'showCoordinates' as const, label: 'Show Board Coordinates' },
-              { key: 'showLegalMoves' as const, label: 'Highlight Legal Moves' },
-              { key: 'zenMode' as const, label: 'Zen Focus Mode (Hide Chrome)' },
+              { key: 'showCoordinates' as const, label: t.settings.showCoordinates },
+              { key: 'showLegalMoves' as const, label: t.settings.highlightLegal },
+              { key: 'zenMode' as const, label: t.settings.zenFocusMode },
             ].map((item) => (
               <label key={item.key} className="flex items-center justify-between cursor-pointer">
                 <span className="font-medium">{item.label}</span>
@@ -281,9 +339,9 @@ export const SettingsPage: React.FC = () => {
           </section>
         </div>
 
-        {/* Right Preview Column */}
-        <div className="lg:col-span-5 sah-card p-4 space-y-3">
-          <div className="text-xs font-bold uppercase tracking-wider text-[var(--fg-muted)]">Live Board Preview</div>
+        {/* Right Preview Column (sticky so board stays pinned while scrolling settings) */}
+        <div className="lg:col-span-5 lg:sticky lg:top-0 sah-card p-4 space-y-3">
+          <div className="text-xs font-bold uppercase tracking-wider text-[var(--fg-muted)]">{t.settings.liveBoardPreview}</div>
           <ChessBoard
             fen="r1bq1rk1/pp2ppbp/2np1np1/8/3NP3/2N1BP2/PPPQ2PP/R3KB1R w KQ - 3 9"
             interactive={false}
@@ -293,12 +351,12 @@ export const SettingsPage: React.FC = () => {
             arrows={[{ from: 'f1', to: 'c4', color: '#10b981' }]}
           />
           <p className="text-[11px] text-[var(--fg-muted)] flex items-center gap-1.5">
-            <ShieldCheck size={14} className="text-[var(--accent)]" /> Right-click &amp; drag on any live board to draw arrows.
+            <ShieldCheck size={14} className="text-[var(--accent)] shrink-0" /> {t.settings.rightClickArrows}
           </p>
 
           <div className="pt-3 border-t border-[var(--border-subtle)] space-y-2 text-xs">
             <div className="flex items-center justify-between">
-              <span className="font-bold flex items-center gap-1.5"><Cpu size={14} className="text-[var(--accent)]" /> Stockfish 19 WASM (Offline)</span>
+              <span className="font-bold flex items-center gap-1.5"><Cpu size={14} className="text-[var(--accent)]" /> {t.settings.stockfishOfflineTitle}</span>
               <span className={`px-2 py-0.5 rounded-full text-[10px] font-bold uppercase ${
                 sfStatus === 'ready'
                   ? 'bg-emerald-500/15 text-emerald-400'
@@ -309,9 +367,7 @@ export const SettingsPage: React.FC = () => {
                 {sfStatus}
               </span>
             </div>
-            <p className="text-[11px] text-[var(--fg-muted)]">
-              1.76 MB single-threaded WASM engine cached offline for deep analysis, Game Review, and bots.
-            </p>
+            <p className="text-[11px] text-[var(--fg-muted)]">{t.settings.stockfishOfflineDesc}</p>
             {sfStatus === 'error' && stockfishClient.getErrorMessage() && (
               <div className="text-[11px] text-[var(--danger)] font-mono-num break-words bg-[var(--bg)] border border-[var(--border)] rounded-lg px-2.5 py-1.5">
                 {stockfishClient.getErrorMessage()}
@@ -322,7 +378,7 @@ export const SettingsPage: React.FC = () => {
               disabled={sfStatus === 'ready' || sfStatus === 'loading'}
               className="sah-btn-ghost w-full py-2"
             >
-              {sfStatus === 'ready' ? '✓ Engine Ready & Offline-Cached' : sfStatus === 'loading' ? 'Loading WASM…' : 'Preload Stockfish 19 Now'}
+              {sfStatus === 'ready' ? t.settings.engineReadyCached : sfStatus === 'loading' ? t.settings.loadingWasm : t.settings.preloadStockfish}
             </button>
           </div>
         </div>
@@ -332,10 +388,8 @@ export const SettingsPage: React.FC = () => {
       <section className="sah-card p-5 space-y-4">
         <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2">
           <div>
-            <h2 className="text-base font-bold flex items-center gap-2"><Sparkles size={16} className="text-[var(--gold)]" /> Demo Tier Switcher (Free / Plus / Pro)</h2>
-            <p className="text-xs text-[var(--fg-muted)]">
-              Core play, High Contrast accessibility, rated puzzles, 9 language packs, and local analysis stay free in every tier.
-            </p>
+            <h2 className="text-base font-bold flex items-center gap-2"><Sparkles size={16} className="text-[var(--gold)]" /> {t.settings.demoTierTitle}</h2>
+            <p className="text-xs text-[var(--fg-muted)]">{t.settings.demoTierDesc}</p>
           </div>
           {!user && (
             <button onClick={() => setShowAuthModal(true)} className="sah-btn-ghost px-3 py-1.5 text-xs">
@@ -364,7 +418,7 @@ export const SettingsPage: React.FC = () => {
                 </div>
                 <p className="text-xs text-[var(--fg-muted)] flex-1">{cfg.tagline}</p>
                 <div className="text-[11px] font-semibold text-[var(--fg)] pt-1">
-                  {active ? '✓ Active Tier' : 'Switch to ' + cfg.name}
+                  {active ? t.settings.activeTierBadge : `${t.settings.switchTo} ${cfg.name}`}
                 </div>
               </button>
             );

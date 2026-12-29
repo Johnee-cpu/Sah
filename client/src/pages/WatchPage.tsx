@@ -4,9 +4,11 @@ import type { BroadcastSummary, GameRecord } from '@sah/shared';
 import { ChessBoard } from '../components/ChessBoard';
 import { apiFetch } from '../lib/api';
 import { useApp } from '../lib/store';
+import { getPack } from '../lib/i18n';
 
 export const WatchPage: React.FC = () => {
   const { settings, openInAnalyze } = useApp();
+  const t = getPack(settings.language);
   const [liveGames, setLiveGames] = useState<GameRecord[]>([]);
   const [broadcasts, setBroadcasts] = useState<BroadcastSummary[]>([]);
   const [loading, setLoading] = useState(true);
@@ -32,22 +34,22 @@ export const WatchPage: React.FC = () => {
     <div className="max-w-5xl mx-auto space-y-6">
       <div className="flex items-center justify-between gap-3">
         <div>
-          <h1 className="text-2xl font-extrabold flex items-center gap-2"><Radio size={22} className="text-[var(--danger)]" /> Watch Live</h1>
-          <p className="text-xs text-[var(--fg-muted)]">Live Sah games happening right now plus Lichess public tournament broadcasts.</p>
+          <h1 className="text-2xl font-extrabold flex items-center gap-2"><Radio size={22} className="text-[var(--danger)]" /> {t.watch.title}</h1>
+          <p className="text-xs text-[var(--fg-muted)]">{t.watch.subtitle}</p>
         </div>
         <button onClick={load} className="sah-btn-ghost px-3 py-2 text-xs flex items-center gap-1.5">
-          <RefreshCw size={14} className={loading ? 'animate-spin' : ''} /> Refresh
+          <RefreshCw size={14} className={loading ? 'animate-spin' : ''} /> {t.watch.refresh}
         </button>
       </div>
 
       {/* Live Sah Games */}
       <section className="space-y-3">
         <h2 className="text-xs font-bold uppercase tracking-wider text-[var(--fg-muted)] flex items-center gap-1.5">
-          <Eye size={14} /> Active Sah Games ({liveGames.length})
+          <Eye size={14} /> {t.watch.activeSahGames} ({liveGames.length})
         </h2>
         {liveGames.length === 0 ? (
           <div className="sah-card p-6 text-center text-sm text-[var(--fg-muted)]">
-            No live multiplayer games active this second — start a Quick Pair game in Play to appear live here!
+            {t.watch.noLiveGames}
           </div>
         ) : (
           <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
@@ -68,7 +70,7 @@ export const WatchPage: React.FC = () => {
                   onClick={() => openInAnalyze({ initialFen: g.initialFen, moves: g.moves, whiteName: g.whiteName, blackName: g.blackName })}
                   className="sah-btn-ghost w-full py-1.5 text-xs"
                 >
-                  Open in Analyze
+                  {t.watch.openInAnalyze}
                 </button>
               </div>
             ))}
@@ -78,7 +80,7 @@ export const WatchPage: React.FC = () => {
 
       {/* Public Broadcasts */}
       <section className="space-y-3">
-        <h2 className="text-xs font-bold uppercase tracking-wider text-[var(--fg-muted)]">Tournament Broadcasts (Lichess Feed)</h2>
+        <h2 className="text-xs font-bold uppercase tracking-wider text-[var(--fg-muted)]">{t.watch.tournamentBroadcasts}</h2>
         <div className="grid grid-cols-1 md:grid-cols-2 gap-3.5">
           {broadcasts.map((b) => (
             <div key={b.id} className="sah-card p-5 flex flex-col gap-2.5">
@@ -87,7 +89,7 @@ export const WatchPage: React.FC = () => {
                 <span className={`px-2 py-0.5 rounded-full text-[10px] font-bold uppercase shrink-0 ${
                   b.ongoing ? 'bg-red-500/20 text-red-400' : 'bg-[var(--bg-elev)] text-[var(--fg-muted)]'
                 }`}>
-                  {b.ongoing ? 'Live' : b.source}
+                  {b.ongoing ? t.common.live : b.source}
                 </span>
               </div>
               <p className="text-xs text-[var(--fg-muted)] line-clamp-3 flex-1">{b.description}</p>
@@ -97,7 +99,7 @@ export const WatchPage: React.FC = () => {
                 rel="noreferrer"
                 className="sah-btn-ghost px-3 py-2 text-xs inline-flex items-center justify-center gap-1.5 w-fit"
               >
-                Follow Broadcast <ExternalLink size={12} />
+                {t.watch.followBroadcast} <ExternalLink size={12} />
               </a>
             </div>
           ))}

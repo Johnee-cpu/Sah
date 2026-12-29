@@ -11,6 +11,7 @@ import type {
 } from '@sah/shared';
 import { apiFetch } from './api';
 import { ensureAudioUnlocked } from './audio';
+import { ensureSpeechUnlocked } from './voice';
 import { auth } from './firebase';
 import { getClientToken, getSocket } from './socket';
 
@@ -28,6 +29,8 @@ export interface AppSettings {
   language: LanguageCode;
   voiceControlEnabled: boolean;
   spokenMovesEnabled: boolean;
+  speechRate: number;
+  moveSpeechPauseMs: number;
 }
 
 const DEFAULT_SETTINGS: AppSettings = {
@@ -44,6 +47,8 @@ const DEFAULT_SETTINGS: AppSettings = {
   language: 'en',
   voiceControlEnabled: false,
   spokenMovesEnabled: false,
+  speechRate: 0.9,
+  moveSpeechPauseMs: 1400,
 };
 
 interface DailyUsageState {
@@ -139,6 +144,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
 
   useEffect(() => {
     ensureAudioUnlocked();
+    ensureSpeechUnlocked();
   }, []);
 
   useEffect(() => {

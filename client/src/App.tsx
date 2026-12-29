@@ -14,6 +14,7 @@ import {
 import { AppProvider, useApp, type TabId } from './lib/store';
 import { getPack } from './lib/i18n';
 import { AuthModal } from './components/AuthModal';
+import { AppAuthHandoffPage } from './components/AppAuthHandoffPage';
 import { SplashScreen } from './components/SplashScreen';
 import { TierBadge } from './components/TierBadge';
 import { PlayPage } from './pages/PlayPage';
@@ -27,6 +28,11 @@ import { signOutFirebase } from './lib/firebase';
 import { stockfishClient, type EngineStatus } from './lib/stockfishWorker';
 
 const AppShell: React.FC = () => {
+  const appAuthSession =
+    typeof window !== 'undefined'
+      ? new URLSearchParams(window.location.search).get('app_auth')
+      : null;
+
   const {
     user,
     setUser,
@@ -43,10 +49,15 @@ const AppShell: React.FC = () => {
   const [sfStatus, setSfStatus] = useState<EngineStatus>(stockfishClient.getStatus());
 
   useEffect(() => {
+    if (appAuthSession) return;
     const unsub = stockfishClient.onStatusChange(setSfStatus);
     stockfishClient.init().catch(() => {});
     return unsub;
-  }, []);
+  }, [appAuthSession]);
+
+  if (appAuthSession) {
+    return <AppAuthHandoffPage sessionId={appAuthSession} />;
+  }
 
   const t = getPack(settings.language);
 
@@ -85,7 +96,7 @@ const AppShell: React.FC = () => {
   };
 
   return (
-    <div className={`min-h-screen flex bg-[var(--bg)] text-[var(--fg)] ${settings.zenMode ? 'zen-active' : ''}`}>
+    <div className={`min-h-screen md:h-screen md:overflow-hidden flex bg-[var(--bg)] text-[var(--fg)] ${settings.zenMode ? 'zen-active' : ''}`}>
       {showSplash && <SplashScreen onDone={dismissSplash} />}
 
       {/* Desktop Sidebar */}
@@ -183,7 +194,7 @@ const AppShell: React.FC = () => {
       </aside>
 
       {/* Main Column */}
-      <div className="flex-1 flex flex-col min-w-0">
+      <div className="flex-1 flex flex-col min-w-0 md:h-screen">
         {/* Mobile Header */}
         <header className="md:hidden sticky top-0 z-30 bg-[var(--bg-elev)]/95 backdrop-blur border-b border-[var(--border)] px-4 py-2.5 flex items-center justify-between zen-hide">
           <div className="flex items-center gap-2">
@@ -216,7 +227,7 @@ const AppShell: React.FC = () => {
           </button>
         )}
 
-        <main className="flex-1 p-4 sm:p-6 pb-24 md:pb-8 overflow-y-auto">
+        <main className="flex-1 p-4 sm:p-6 pb-24 md:pb-8 overflow-y-auto sah-stable-scroll">
           {renderPage()}
         </main>
 

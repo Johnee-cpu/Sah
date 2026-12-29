@@ -233,5 +233,5 @@ export type ThemeMode = 'dark' | 'light' | 'amoled' | 'high-contrast';
 export type BoardPalette = 'emerald' | 'walnut' | 'slate' | 'ice' | 'mahogany' | 'high-contrast';
 export type PieceSetId = 'staunton' | 'merida' | 'modern' | 'classic' | 'minimal';
 export type MoveInputMode = 'both' | 'drag' | 'tap' | 'release';
-export type LanguageCode = 'en' | 'de' | 'fr' | 'ru' | 'zh' | 'hi' | 'pl' | 'hr' | 'sr';
+export type LanguageCode = 'en' | 'de' | 'it' | 'ru' | 'zh' | 'hi' | 'pl' | 'hr' | 'sr';
 

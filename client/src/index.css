@@ -92,6 +92,12 @@ body,
   color: var(--fg);
   font-family: 'Inter', system-ui, -apple-system, sans-serif;
   -webkit-font-smoothing: antialiased;
+  overflow-anchor: none;
+}
+
+.sah-stable-scroll {
+  overflow-anchor: none;
+  scrollbar-gutter: stable;
 }
 
 [data-theme="dark"] body {

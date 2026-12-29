@@ -48,7 +48,19 @@ import { getClientToken, getSocket } from '../lib/socket';
 import { apiFetch } from '../lib/api';
 import { playChessSound } from '../lib/audio';
 import { analyzePositionLocal, pickBotMove, pickBotMoveAsync } from '../lib/engine';
-import { formatMoveForSpeech, parseMoveTextOrSpeech, speakText, startVoiceRecognition } from '../lib/voice';
+import {
+  ContinuousVoiceController,
+  cancelSpeech,
+  formatBoardSummaryForSpeech,
+  formatMoveForSpeech,
+  formatPiecesForSpeech,
+  parseBestTranscript,
+  parseMoveTextOrSpeech,
+  speakImmediate,
+  speakQueued,
+  waitForSpeechIdle,
+  type VoiceControllerState,
+} from '../lib/voice';
 
 type PlayMode = 'hub' | 'bot' | 'otb' | 'online' | 'clock' | 'tournaments';
 
@@ -118,12 +130,23 @@ export const PlayPage: React.FC = () => {
   const [blunderAlertEnabled, setBlunderAlertEnabled] = useState(true);
   const [blunderAlert, setBlunderAlert] = useState<BlunderAlert | null>(null);
 
-  // Voice & Accessibility state
-  const [voiceListening, setVoiceListening] = useState(false);
+  // Voice & Accessibility state (always-on toggleable until deactivated by button or voice)
+  const [voiceState, setVoiceState] = useState<VoiceControllerState>('off');
+  const voiceActive = voiceState !== 'off';
   const [voiceFeedback, setVoiceFeedback] = useState('');
   const [typedMove, setTypedMove] = useState('');
   const [liveAnnouncement, setLiveAnnouncement] = useState('');
-  const stopVoiceRef = useRef<(() => void) | null>(null);
+  const voiceCtrlRef = useRef<ContinuousVoiceController | null>(null);
+  const lastSpokenMoveTextRef = useRef<string>('');
+  const lastVerboseMoveRef = useRef<{
+    color?: 'w' | 'b';
+    piece: 'p' | 'n' | 'b' | 'r' | 'q' | 'k';
+    from: string;
+    to: string;
+    san: string;
+    captured?: string;
+    promotion?: string;
+  } | null>(null);
 
   // Active local game state (bot / Pass & Play)
   const [chess, setChess] = useState<Chess>(() => new Chess());
@@ -171,20 +194,70 @@ export const PlayPage: React.FC = () => {
   // Tournaments
   const [tournaments, setTournaments] = useState<TournamentItem[]>([]);
 
-  // Refs to avoid cancelling bot searches or stale closures on reconnect
+  // Refs to avoid cancelling bot searches or stale closures on reconnect / voice callbacks
   const movesRef = useRef<string[]>([]);
   const premovesRef = useRef<Array<{ from: Square; to: Square; promotion?: string }>>([]);
   const soundEnabledRef = useRef(settings.soundEnabled);
+  const spokenEnabledRef = useRef(settings.spokenMovesEnabled);
+  const languageRef = useRef(settings.language);
+  const speechRateRef = useRef(settings.speechRate);
+  const moveSpeechPauseRef = useRef(settings.moveSpeechPauseMs);
   const challengeCodeRef = useRef<string | null>(challengeCode);
   const onlineGameIdRef = useRef<string | null>(null);
   const modeRef = useRef<PlayMode>(mode);
+  const executeTranscriptsRef = useRef<(transcripts: string[]) => void>(() => {});
+  const toggleVoiceMicRef = useRef<() => void>(() => {});
+  const readBoardRef = useRef<() => void>(() => {});
 
   movesRef.current = moves;
   premovesRef.current = premoves;
   soundEnabledRef.current = settings.soundEnabled;
+  spokenEnabledRef.current = settings.spokenMovesEnabled;
+  languageRef.current = settings.language;
+  speechRateRef.current = settings.speechRate;
+  moveSpeechPauseRef.current = settings.moveSpeechPauseMs;
   challengeCodeRef.current = challengeCode;
   onlineGameIdRef.current = onlineGame?.id ?? null;
   modeRef.current = mode;
+
+  // Clean up continuous voice controller on unmount or leaving active game
+  useEffect(() => {
+    if (mode !== 'bot' && mode !== 'otb' && mode !== 'online') {
+      voiceCtrlRef.current?.stop();
+    }
+  }, [mode]);
+
+  useEffect(() => {
+    voiceCtrlRef.current?.refreshLanguage();
+  }, [settings.language]);
+
+  useEffect(() => {
+    return () => {
+      voiceCtrlRef.current?.stop();
+      cancelSpeech();
+    };
+  }, []);
+
+  // Global keyboard shortcuts during active games: V toggles voice mic, R reads board aloud
+  useEffect(() => {
+    if (mode !== 'bot' && mode !== 'otb' && mode !== 'online') return;
+    const onKey = (e: KeyboardEvent) => {
+      const target = e.target as HTMLElement | null;
+      if (target && (target.tagName === 'INPUT' || target.tagName === 'TEXTAREA' || target.tagName === 'SELECT')) {
+        return;
+      }
+      if (e.metaKey || e.ctrlKey || e.altKey) return;
+      if (e.key === 'v' || e.key === 'V') {
+        e.preventDefault();
+        toggleVoiceMicRef.current();
+      } else if (e.key === 'r' || e.key === 'R') {
+        e.preventDefault();
+        readBoardRef.current();
+      }
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [mode]);
 
   useEffect(() => {
     try {
@@ -251,7 +324,8 @@ export const PlayPage: React.FC = () => {
         setOrientation(payload.myColor);
       }
       if (payload.chat) setChatMessages(payload.chat);
-      setChess(new Chess(payload.fen));
+      const nextBoard = new Chess(payload.fen);
+      setChess(nextBoard);
       setMoves(payload.game.moves || []);
       setWhiteMs(payload.game.whiteClockMs);
       setBlackMs(payload.game.blackClockMs);
@@ -259,6 +333,30 @@ export const PlayPage: React.FC = () => {
       if (payload.lastMove) {
         setLastMove({ from: payload.lastMove.from, to: payload.lastMove.to });
         playChessSound(payload.lastMove.san.includes('x') ? 'capture' : 'move', soundEnabledRef.current);
+        // Reconstruct verbose move for full localized spoken announcement
+        try {
+          const probe = new Chess(payload.game.initialFen || undefined);
+          let lastVerbose: ReturnType<Chess['move']> | null = null;
+          for (const san of payload.game.moves || []) {
+            lastVerbose = probe.move(san);
+          }
+          if (lastVerbose) {
+            lastVerboseMoveRef.current = lastVerbose;
+            const spoken = formatMoveForSpeech(
+              lastVerbose,
+              languageRef.current,
+              nextBoard.turn(),
+              nextBoard.inCheck(),
+              nextBoard.isCheckmate(),
+              nextBoard.isDraw()
+            );
+            lastSpokenMoveTextRef.current = spoken;
+            setLiveAnnouncement(spoken);
+            void speakQueued(spoken, languageRef.current, spokenEnabledRef.current, speechRateRef.current);
+          }
+        } catch {
+          // ignore probe error
+        }
       }
       if (payload.game.status === 'finished') {
         setGameOver({
@@ -365,6 +463,9 @@ export const PlayPage: React.FC = () => {
   }, [mode, loadTournaments]);
 
   const startLocalGame = (targetMode: 'bot' | 'otb') => {
+    cancelSpeech();
+    lastVerboseMoveRef.current = null;
+    lastSpokenMoveTextRef.current = '';
     const fen = getInitialFenForVariant(selectedVariant, oddsHandicap);
     const fresh = new Chess(fen);
     setChess(fresh);
@@ -385,9 +486,9 @@ export const PlayPage: React.FC = () => {
         ? `Stockfish Lvl ${customLevel}`
         : `${selectedBot.name} (${selectedBot.rating})`;
       setStatusText(`vs. ${label}`);
-      setBotQuip(useCustomLevel ? 'Ready whenever you are.' : selectedBot.quips.start[0]);
+      setBotQuip(useCustomLevel ? '' : selectedBot.quips.start[0]);
     } else {
-      setStatusText('Play in Person (Pass & Play)');
+      setStatusText(t.play.playInPersonStatus);
       setBotQuip('');
     }
   };
@@ -457,6 +558,7 @@ export const PlayPage: React.FC = () => {
         };
 
     const timer = setTimeout(async () => {
+      // Compute bot move while player's spoken move may still be playing
       let best: { from: Square; to: Square; promotion?: string; san: string } | null = null;
       try {
         best = await Promise.race([
@@ -474,6 +576,14 @@ export const PlayPage: React.FC = () => {
         }
       }
       if (cancelled) return;
+
+      // CRITICAL FOR BLIND PLAYERS: wait until the player's move finishes speaking + comfortable pause
+      // so the bot never talks over or rushes past the player's move announcement.
+      if (spokenEnabledRef.current) {
+        await waitForSpeechIdle(moveSpeechPauseRef.current);
+        if (cancelled) return;
+      }
+
       setBotThinking(false);
       if (!best) return;
       const next = new Chess(fenSnapshot);
@@ -481,6 +591,7 @@ export const PlayPage: React.FC = () => {
       if (!m) return;
 
       const updatedMoves = [...movesRef.current, m.san];
+      lastVerboseMoveRef.current = m;
       setChess(next);
       setMoves(updatedMoves);
       setLastMove({ from: m.from, to: m.to });
@@ -488,6 +599,19 @@ export const PlayPage: React.FC = () => {
         next.inCheck() ? 'check' : m.captured ? 'capture' : m.san.startsWith('O-O') ? 'castle' : 'move',
         soundEnabledRef.current
       );
+
+      // Speak bot's move aloud clearly
+      const botSpoken = formatMoveForSpeech(
+        m,
+        languageRef.current,
+        next.turn(),
+        next.inCheck(),
+        next.isCheckmate(),
+        next.isDraw()
+      );
+      lastSpokenMoveTextRef.current = botSpoken;
+      setLiveAnnouncement(botSpoken);
+      void speakQueued(botSpoken, languageRef.current, spokenEnabledRef.current, speechRateRef.current);
 
       if (next.isCheckmate()) {
         finishLocalGameRef.current(next, m.color === 'w' ? '1-0' : '0-1', 'Checkmate', updatedMoves);
@@ -502,6 +626,7 @@ export const PlayPage: React.FC = () => {
             const pmRes = pTest.move({ from: pm.from, to: pm.to, promotion: pm.promotion || 'q' });
             if (pmRes) {
               const mv2 = [...updatedMoves, pmRes.san];
+              lastVerboseMoveRef.current = pmRes;
               setChess(pTest);
               setMoves(mv2);
               setLastMove({ from: pmRes.from, to: pmRes.to });
@@ -513,7 +638,7 @@ export const PlayPage: React.FC = () => {
           }
         }, 120);
       }
-    }, 220);
+    }, 260);
 
     return () => {
       cancelled = true;
@@ -548,6 +673,7 @@ export const PlayPage: React.FC = () => {
     const spent = Date.now() - lastMoveTs.current;
     lastMoveTs.current = Date.now();
     const updatedMoves = [...moves, res.san];
+    lastVerboseMoveRef.current = res;
     setChess(next);
     setMoves(updatedMoves);
     setMoveTimes((t) => [...t, spent]);
@@ -558,6 +684,7 @@ export const PlayPage: React.FC = () => {
     else setBlackMs((v) => v + selectedTc.incrementMs);
 
     let triggeredBlunder = false;
+    let blunderBestSan = '';
     if (mode === 'bot' && blunderAlertEnabled && !next.isGameOver()) {
       try {
         const evalBefore = analyzePositionLocal(fenBefore, 2);
@@ -572,12 +699,13 @@ export const PlayPage: React.FC = () => {
         if (winProbLoss >= 12 || cpDrop >= 180) {
           triggeredBlunder = true;
           const isBlunder = winProbLoss >= 20 || cpDrop >= 300;
+          blunderBestSan = evalBefore.bestMoveSan || bestUci;
           setBlunderAlert({
             severity: isBlunder ? 'blunder' : 'mistake',
             playedSan: res.san,
             playedFrom: res.from as Square,
             playedTo: res.to as Square,
-            bestSan: evalBefore.bestMoveSan || bestUci,
+            bestSan: blunderBestSan,
             bestFrom: bestUci.length >= 4 ? (bestUci.slice(0, 2) as Square) : undefined,
             bestTo: bestUci.length >= 4 ? (bestUci.slice(2, 4) as Square) : undefined,
             evalAfterCp: evalAfter.evalCp,
@@ -607,6 +735,28 @@ export const PlayPage: React.FC = () => {
                   : 'move',
       settings.soundEnabled
     );
+
+    // Speak every played move aloud (tap, drag, keyboard, typed, or voice) without interrupting previous speech
+    const playerSpoken = formatMoveForSpeech(
+      res,
+      settings.language,
+      next.turn(),
+      next.inCheck(),
+      next.isCheckmate(),
+      next.isDraw(),
+      mode !== 'bot'
+    );
+    lastSpokenMoveTextRef.current = playerSpoken;
+    setLiveAnnouncement(playerSpoken);
+    void speakQueued(playerSpoken, settings.language, settings.spokenMovesEnabled, settings.speechRate);
+    if (triggeredBlunder && blunderBestSan && settings.spokenMovesEnabled) {
+      void speakQueued(
+        `${t.speech.blunderWarning} ${blunderBestSan}.`,
+        settings.language,
+        true,
+        settings.speechRate
+      );
+    }
 
     if (next.isCheckmate()) {
       finishLocalGame(next, res.color === 'w' ? '1-0' : '0-1', 'Checkmate', updatedMoves);
@@ -697,8 +847,8 @@ export const PlayPage: React.FC = () => {
     return (
       <div className="max-w-lg mx-auto space-y-4">
         <div className="flex items-center justify-between">
-          <h1 className="text-lg font-bold flex items-center gap-2"><Clock size={20} className="text-[var(--accent)]" /> OTB Chess Clock</h1>
-          <button onClick={() => setMode('hub')} className="sah-btn-ghost px-3 py-1.5 text-xs">Back</button>
+          <h1 className="text-lg font-bold flex items-center gap-2"><Clock size={20} className="text-[var(--accent)]" /> {t.play.otbClock}</h1>
+          <button onClick={() => setMode('hub')} className="sah-btn-ghost px-3 py-1.5 text-xs">{t.common.back}</button>
         </div>
 
         <button
@@ -712,13 +862,13 @@ export const PlayPage: React.FC = () => {
           }`}
         >
           <div className="font-mono-num text-5xl font-extrabold">{formatClock(clockBlackMs)}</div>
-          <div className="text-xs opacity-75 mt-2">Black • Moves: {clockMovesB}</div>
+          <div className="text-xs opacity-75 mt-2">{t.common.black} • {t.common.moves}: {clockMovesB}</div>
         </button>
 
         <div className="flex items-center justify-between gap-2 px-1">
           <div className="flex items-center gap-2 text-xs text-[var(--fg-muted)]">
             <label className="flex items-center gap-1">
-              Min
+              {t.play.clockMin}
               <input
                 type="number"
                 min={1}
@@ -733,7 +883,7 @@ export const PlayPage: React.FC = () => {
               />
             </label>
             <label className="flex items-center gap-1">
-              +Inc
+              {t.play.clockInc}
               <input
                 type="number"
                 min={0}
@@ -744,7 +894,7 @@ export const PlayPage: React.FC = () => {
               />
             </label>
             <label className="flex items-center gap-1">
-              Delay
+              {t.play.clockDelay}
               <input
                 type="number"
                 min={0}
@@ -756,8 +906,8 @@ export const PlayPage: React.FC = () => {
             </label>
           </div>
           <div className="flex gap-2">
-            <button onClick={() => setClockActive(null)} className="sah-btn-ghost px-3 py-1.5 text-xs">Pause</button>
-            <button onClick={resetClock} className="sah-btn-ghost px-3 py-1.5 text-xs">Reset</button>
+            <button onClick={() => setClockActive(null)} className="sah-btn-ghost px-3 py-1.5 text-xs">{t.common.pause}</button>
+            <button onClick={resetClock} className="sah-btn-ghost px-3 py-1.5 text-xs">{t.common.reset}</button>
           </div>
         </div>
 
@@ -772,7 +922,7 @@ export const PlayPage: React.FC = () => {
           }`}
         >
           <div className="font-mono-num text-5xl font-extrabold">{formatClock(clockWhiteMs)}</div>
-          <div className="text-xs opacity-75 mt-2">White • Moves: {clockMovesW}</div>
+          <div className="text-xs opacity-75 mt-2">{t.common.white} • {t.common.moves}: {clockMovesW}</div>
         </button>
       </div>
     );
@@ -785,51 +935,51 @@ export const PlayPage: React.FC = () => {
         await apiFetch(`/api/social/tournaments/${id}/join`, { method: 'POST' });
         await loadTournaments();
       } catch (err) {
-        setOnlineError(err instanceof Error ? err.message : 'Sign in to join tournaments');
+        setOnlineError(err instanceof Error ? err.message : t.auth.signInFailed);
       }
     };
     return (
       <div className="max-w-4xl mx-auto space-y-5">
         <div className="flex items-center justify-between">
           <div>
-            <h1 className="text-xl font-bold flex items-center gap-2"><Trophy size={20} className="text-[var(--gold)]" /> Arena &amp; Swiss Tournaments</h1>
-            <p className="text-xs text-[var(--fg-muted)]">Compete in continuous Arenas or fair fixed-round Swiss events.</p>
+            <h1 className="text-xl font-bold flex items-center gap-2"><Trophy size={20} className="text-[var(--gold)]" /> {t.play.tournamentsTitle}</h1>
+            <p className="text-xs text-[var(--fg-muted)]">{t.play.tournamentsSubtitle}</p>
           </div>
-          <button onClick={() => setMode('hub')} className="sah-btn-ghost px-3 py-1.5 text-xs">Back</button>
+          <button onClick={() => setMode('hub')} className="sah-btn-ghost px-3 py-1.5 text-xs">{t.common.back}</button>
         </div>
 
         {onlineError && <div className="text-xs text-[var(--danger)]">{onlineError}</div>}
 
         <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-          {tournaments.map((t) => (
-            <div key={t.id} className="sah-card p-5 space-y-3">
+          {tournaments.map((tr) => (
+            <div key={tr.id} className="sah-card p-5 space-y-3">
               <div className="flex items-start justify-between gap-2">
                 <div>
                   <span className={`inline-block px-2 py-0.5 rounded-full text-[10px] font-bold uppercase ${
-                    t.status === 'live' ? 'bg-emerald-500/20 text-emerald-400' : 'bg-[var(--bg-elev)] text-[var(--fg-muted)]'
+                    tr.status === 'live' ? 'bg-emerald-500/20 text-emerald-400' : 'bg-[var(--bg-elev)] text-[var(--fg-muted)]'
                   }`}>
-                    {t.status} • {t.format}
+                    {tr.status} • {tr.format}
                   </span>
-                  <h2 className="font-bold text-base mt-1">{t.name}</h2>
-                  <p className="text-xs text-[var(--fg-muted)]">{t.timeControl} • {t.variant} • {t.participantCount} players</p>
+                  <h2 className="font-bold text-base mt-1">{tr.name}</h2>
+                  <p className="text-xs text-[var(--fg-muted)]">{tr.timeControl} • {tr.variant} • {tr.participantCount} {t.play.players}</p>
                 </div>
                 <button
-                  onClick={() => joinTournament(t.id)}
-                  className={t.joined ? 'sah-btn-ghost px-3 py-1.5 text-xs' : 'sah-btn-primary px-3 py-1.5 text-xs'}
+                  onClick={() => joinTournament(tr.id)}
+                  className={tr.joined ? 'sah-btn-ghost px-3 py-1.5 text-xs' : 'sah-btn-primary px-3 py-1.5 text-xs'}
                 >
-                  {t.joined ? 'Joined' : 'Join'}
+                  {tr.joined ? t.common.joined : t.common.join}
                 </button>
               </div>
-              {t.standings && t.standings.length > 0 && (
+              {tr.standings && tr.standings.length > 0 && (
                 <div className="border-t border-[var(--border-subtle)] pt-2.5 space-y-1 text-xs">
-                  {t.standings.slice(0, 4).map((s, idx) => (
+                  {tr.standings.slice(0, 4).map((s, idx) => (
                     <div key={s.userId} className="flex items-center justify-between py-0.5">
                       <span className="flex items-center gap-2">
                         <span className="font-mono-num text-[var(--fg-muted)] w-4">{idx + 1}.</span>
                         <span className="font-medium">{s.username}</span>
                         <span className="text-[var(--fg-muted)]">{s.rating}</span>
                       </span>
-                      <span className="font-mono-num font-bold text-[var(--accent)]">{s.score} pts</span>
+                      <span className="font-mono-num font-bold text-[var(--accent)]">{s.score} {t.play.pts}</span>
                     </div>
                   ))}
                 </div>
@@ -854,14 +1004,14 @@ export const PlayPage: React.FC = () => {
         ? topColor === 'w' ? `${onlineGame.whiteName} (${onlineGame.whiteRating})` : `${onlineGame.blackName} (${onlineGame.blackRating})`
         : mode === 'bot'
           ? useCustomLevel ? `Stockfish Lvl ${customLevel}` : `${selectedBot.avatarEmoji} ${selectedBot.name} (${selectedBot.rating})`
-          : topColor === 'w' ? 'White' : 'Black';
+          : topColor === 'w' ? t.common.white : t.common.black;
 
     const bottomLabel =
       mode === 'online' && onlineGame
         ? bottomColor === 'w' ? `${onlineGame.whiteName} (${onlineGame.whiteRating})` : `${onlineGame.blackName} (${onlineGame.blackRating})`
         : mode === 'bot'
-          ? user?.username ?? 'You'
-          : bottomColor === 'w' ? 'White' : 'Black';
+          ? user?.username ?? t.common.you
+          : bottomColor === 'w' ? t.common.white : t.common.black;
 
     const movePairs: Array<{ num: number; w: string; b?: string }> = [];
     for (let i = 0; i < moves.length; i += 2) {
@@ -874,29 +1024,47 @@ export const PlayPage: React.FC = () => {
     const bottomCaptured = bottomColor === 'w' ? material.capturedByWhite : material.capturedByBlack;
     const bottomAdv = bottomColor === 'w' ? material.whiteAdv : material.blackAdv;
 
-    const announceAndSpeak = (msg: string) => {
-      setLiveAnnouncement(msg);
-      speakText(msg, settings.language, settings.spokenMovesEnabled);
-    };
-
     const readBoardAloud = () => {
-      const turnText = chess.turn() === 'w' ? t.speech.whiteToMove : t.speech.blackToMove;
-      const lastSan = moves.length ? `Last move: ${moves[moves.length - 1]}. ` : '';
-      const summary = `${lastSan}${turnText} ${opening ? opening.name : ''}`;
-      announceAndSpeak(summary);
+      const summary = formatBoardSummaryForSpeech(
+        chess,
+        lastVerboseMoveRef.current,
+        settings.language,
+        opening?.name
+      );
+      setLiveAnnouncement(summary);
       setVoiceFeedback(summary);
+      void speakImmediate(summary, settings.language, true, settings.speechRate);
     };
 
-    const executeTextOrVoice = (raw: string) => {
-      const parsed = parseMoveTextOrSpeech(raw, chess.fen());
+    const repeatLastMoveAloud = () => {
+      const msg = lastSpokenMoveTextRef.current || t.speech.noMovesYet;
+      setLiveAnnouncement(msg);
+      setVoiceFeedback(msg);
+      void speakImmediate(msg, settings.language, true, settings.speechRate);
+    };
+
+    const executeParsed = (rawDisplay: string, parsed: ReturnType<typeof parseMoveTextOrSpeech>) => {
       if (!parsed) {
-        setVoiceFeedback(`Could not parse move: "${raw}"`);
+        setVoiceFeedback(`${t.play.voiceCouldNotParse}: "${rawDisplay}"`);
         playChessSound('error', settings.soundEnabled);
         return;
       }
       if (parsed.type === 'action') {
-        if (parsed.action === 'read') {
+        if (parsed.action === 'stop_voice') {
+          voiceCtrlRef.current?.stop();
+          setVoiceFeedback(t.play.voiceDeactivated);
+          if (settings.spokenMovesEnabled) {
+            void speakImmediate(t.speech.voiceOffAnnounce, settings.language, true, settings.speechRate);
+          }
+        } else if (parsed.action === 'read') {
           readBoardAloud();
+        } else if (parsed.action === 'read_pieces') {
+          const pieceSummary = formatPiecesForSpeech(chess, settings.language);
+          setLiveAnnouncement(pieceSummary);
+          setVoiceFeedback(pieceSummary);
+          void speakImmediate(pieceSummary, settings.language, true, settings.speechRate);
+        } else if (parsed.action === 'repeat') {
+          repeatLastMoveAloud();
         } else if (parsed.action === 'undo' && (mode === 'bot' || mode === 'otb') && !gameOver && moves.length > 0) {
           const c = new Chess(initialFen);
           const nextMoves = [...moves];
@@ -906,7 +1074,9 @@ export const PlayPage: React.FC = () => {
             for (const san of nextMoves) temp.move(san);
             if (temp.turn() !== playerColor) nextMoves.pop();
           }
-          for (const san of nextMoves) c.move(san);
+          let lv: ReturnType<Chess['move']> | null = null;
+          for (const san of nextMoves) lv = c.move(san);
+          lastVerboseMoveRef.current = lv;
           setChess(c);
           setMoves(nextMoves);
           setBlunderAlert(null);
@@ -917,35 +1087,49 @@ export const PlayPage: React.FC = () => {
       }
       const ok = handleBoardMove({ from: parsed.from, to: parsed.to, promotion: parsed.promotion });
       if (ok) {
-        setVoiceFeedback(`Played ${parsed.san}`);
+        setVoiceFeedback(`${t.play.voicePlayed}: ${parsed.san}`);
         setTypedMove('');
-        const probe = new Chess(chess.fen());
-        const m = probe.move({ from: parsed.from, to: parsed.to, promotion: parsed.promotion || 'q' });
-        if (m) {
-          const spoken = formatMoveForSpeech(m, settings.language, probe.turn(), probe.inCheck(), probe.isCheckmate(), probe.isDraw());
-          announceAndSpeak(spoken);
-        }
       }
     };
 
+    const executeTextOrVoice = (raw: string) => {
+      const parsed = parseMoveTextOrSpeech(raw, chess.fen());
+      executeParsed(raw, parsed);
+    };
+
+    executeTranscriptsRef.current = (transcripts: string[]) => {
+      const { transcript, parsed } = parseBestTranscript(transcripts, chess.fen());
+      setVoiceFeedback(`"${transcript}"`);
+      executeParsed(transcript, parsed);
+    };
+
     const toggleVoiceMic = () => {
-      if (voiceListening) {
-        stopVoiceRef.current?.();
-        setVoiceListening(false);
+      if (voiceCtrlRef.current?.isActive()) {
+        voiceCtrlRef.current.stop();
+        setVoiceFeedback(t.play.voiceDeactivated);
+        if (settings.spokenMovesEnabled) {
+          void speakImmediate(t.speech.voiceOffAnnounce, settings.language, true, settings.speechRate);
+        }
         return;
       }
-      setVoiceListening(true);
-      setVoiceFeedback(t.play.voiceListening);
-      stopVoiceRef.current = startVoiceRecognition(
-        settings.language,
-        (transcript) => {
-          setVoiceFeedback(`"${transcript}"`);
-          executeTextOrVoice(transcript);
-        },
-        () => setVoiceListening(false),
-        (err) => setVoiceFeedback(err)
-      );
+
+      if (!voiceCtrlRef.current) {
+        voiceCtrlRef.current = new ContinuousVoiceController({
+          getLang: () => languageRef.current,
+          onTranscripts: (transcripts) => executeTranscriptsRef.current(transcripts),
+          onStateChange: (st) => setVoiceState(st),
+          onError: (err) => setVoiceFeedback(err),
+        });
+      }
+      setVoiceFeedback(`${t.play.voiceListening} ${t.play.voiceOffHint}`);
+      if (settings.spokenMovesEnabled) {
+        void speakImmediate(t.speech.voiceOnAnnounce, settings.language, true, settings.speechRate);
+      }
+      void voiceCtrlRef.current.start();
     };
+
+    toggleVoiceMicRef.current = toggleVoiceMic;
+    readBoardRef.current = readBoardAloud;
 
     const boardArrows =
       mode === 'bot' && blunderAlert?.bestFrom && blunderAlert?.bestTo
@@ -976,14 +1160,14 @@ export const PlayPage: React.FC = () => {
           {liveAnnouncement}
         </div>
 
-        {/* Board Column */}
-        <div className="lg:col-span-8 xl:col-span-8 space-y-2.5">
+        {/* Sticky Board Column — no conditional banners above the board so it NEVER jumps vertically! */}
+        <div className="lg:col-span-8 xl:col-span-8 lg:sticky lg:top-0 space-y-2.5">
           {/* Opponent Bar + Captured Pieces & Material Advantage */}
-          <div className="flex items-center justify-between gap-2 px-1 max-w-[min(680px,calc(100vh-195px))] mx-auto w-full">
+          <div className="flex items-center justify-between gap-2 px-1 max-w-[min(660px,calc(100vh-205px))] mx-auto w-full min-h-[36px]">
             <div className="flex items-center gap-2 min-w-0 flex-wrap">
               <span className="font-semibold text-sm truncate">{topLabel}</span>
               {topCaptured && (
-                <span className="text-xs text-[var(--fg-muted)] tracking-tighter" aria-label="Captured pieces">
+                <span className="text-xs text-[var(--fg-muted)] tracking-tighter">
                   {topCaptured}
                 </span>
               )}
@@ -994,7 +1178,7 @@ export const PlayPage: React.FC = () => {
               )}
               {botThinking && mode === 'bot' && (
                 <span className="text-[11px] px-2 py-0.5 rounded-full bg-emerald-500/15 text-emerald-400 animate-pulse">
-                  SF19 thinking…
+                  {t.play.thinking}
                 </span>
               )}
               {opening && <span className="hidden sm:inline text-xs text-[var(--fg-muted)] truncate">• {opening.name}</span>}
@@ -1005,51 +1189,7 @@ export const PlayPage: React.FC = () => {
             />
           </div>
 
-          {botQuip && mode === 'bot' && (
-            <div className="px-3 py-1.5 rounded-xl bg-[var(--card)] border border-[var(--border)] text-xs text-[var(--fg-muted)] flex items-center gap-2 max-w-[min(680px,calc(100vh-195px))] mx-auto w-full">
-              <span>{selectedBot.avatarEmoji}</span>
-              <span className="italic">"{botQuip}"</span>
-            </div>
-          )}
-
-          {mode === 'bot' && blunderAlert && !gameOver && (
-            <div
-              className={`max-w-[min(680px,calc(100vh-195px))] mx-auto w-full px-3.5 py-2.5 rounded-xl border flex flex-wrap items-center justify-between gap-2 text-xs ${
-                blunderAlert.severity === 'blunder'
-                  ? 'bg-red-500/15 border-red-500/50 text-red-200'
-                  : 'bg-amber-500/15 border-amber-500/50 text-amber-200'
-              }`}
-            >
-              <div className="flex items-center gap-2 min-w-0">
-                <AlertTriangle size={16} className={blunderAlert.severity === 'blunder' ? 'text-red-400 shrink-0' : 'text-amber-400 shrink-0'} />
-                <div className="leading-snug">
-                  <strong className="uppercase">{blunderAlert.severity}!</strong>{' '}
-                  <span className="font-mono-num">{blunderAlert.playedSan}</span> dropped {blunderAlert.winProbLoss}% win odds
-                  {' '}(eval {(blunderAlert.evalAfterCp / 100 >= 0 ? '+' : '') + (blunderAlert.evalAfterCp / 100).toFixed(1)}).
-                  {blunderAlert.bestSan && (
-                    <> Best was <strong className="font-mono-num text-emerald-300">{blunderAlert.bestSan}</strong>.</>
-                  )}
-                </div>
-              </div>
-              <div className="flex items-center gap-1.5 shrink-0">
-                <button
-                  onClick={undoBlunder}
-                  className="px-2.5 py-1 rounded-lg bg-[var(--card)] border border-[var(--border)] text-[var(--fg)] font-semibold hover:bg-[var(--card-hover)] flex items-center gap-1 cursor-pointer"
-                >
-                  <Undo2 size={12} /> {t.common.undo}
-                </button>
-                <button
-                  onClick={() => setBlunderAlert(null)}
-                  className="p-1 rounded-lg hover:bg-black/20 cursor-pointer"
-                  title="Dismiss"
-                >
-                  <X size={13} />
-                </button>
-              </div>
-            </div>
-          )}
-
-          <div className="max-w-[min(680px,calc(100vh-195px))] mx-auto w-full">
+          <div className="max-w-[min(660px,calc(100vh-205px))] mx-auto w-full">
             <ChessBoard
               fen={chess.fen()}
               orientation={orientation}
@@ -1072,11 +1212,11 @@ export const PlayPage: React.FC = () => {
           </div>
 
           {/* Bottom Player Bar + Captured Pieces & Material Advantage */}
-          <div className="flex items-center justify-between gap-2 px-1 max-w-[min(680px,calc(100vh-195px))] mx-auto w-full">
+          <div className="flex items-center justify-between gap-2 px-1 max-w-[min(660px,calc(100vh-205px))] mx-auto w-full min-h-[36px]">
             <div className="flex items-center gap-2 min-w-0 flex-wrap">
               <span className="font-semibold text-sm truncate">{bottomLabel}</span>
               {bottomCaptured && (
-                <span className="text-xs text-[var(--fg-muted)] tracking-tighter" aria-label="Captured pieces">
+                <span className="text-xs text-[var(--fg-muted)] tracking-tighter">
                   {bottomCaptured}
                 </span>
               )}
@@ -1087,7 +1227,7 @@ export const PlayPage: React.FC = () => {
               )}
               {premoves.length > 0 && (
                 <span className="text-[11px] px-2 py-0.5 rounded-full bg-emerald-500/20 text-emerald-400">
-                  {premoves.length} premove(s)
+                  {premoves.length} {t.play.premovesLabel}
                 </span>
               )}
             </div>
@@ -1097,26 +1237,40 @@ export const PlayPage: React.FC = () => {
             />
           </div>
 
-          {/* Accessible Voice Control + Typed Move Bar (always visible when Voice/TTS/High Contrast enabled, or compact bar) */}
+          {/* Accessible Always-On Voice Control + Board Reader + Typed Move Bar */}
           {!gameOver && (settings.voiceControlEnabled || settings.spokenMovesEnabled || settings.theme === 'high-contrast') && (
-            <div className="max-w-[min(680px,calc(100vh-195px))] mx-auto w-full sah-card p-3 space-y-2 text-xs">
+            <div className="max-w-[min(660px,calc(100vh-205px))] mx-auto w-full sah-card p-3 space-y-2 text-xs">
               <div className="flex flex-wrap items-center gap-2">
                 <button
+                  type="button"
                   onClick={toggleVoiceMic}
-                  className={`px-3 py-2 rounded-xl font-bold flex items-center gap-1.5 cursor-pointer ${
-                    voiceListening
-                      ? 'bg-red-500 text-white animate-pulse'
+                  aria-pressed={voiceActive}
+                  className={`px-3 py-2 rounded-xl font-bold flex items-center gap-1.5 cursor-pointer transition ${
+                    voiceActive
+                      ? 'bg-red-500 text-white shadow-md shadow-red-500/30'
                       : 'sah-btn-primary'
                   }`}
                 >
-                  {voiceListening ? <MicOff size={14} /> : <Mic size={14} />}
-                  {voiceListening ? t.play.voiceListening : t.play.voiceStart}
+                  {voiceActive ? <MicOff size={14} className="animate-pulse" /> : <Mic size={14} />}
+                  {voiceState === 'paused_for_speech'
+                    ? t.play.voicePaused
+                    : voiceActive
+                      ? t.play.voiceListening
+                      : t.play.voiceStart}
                 </button>
                 <button
+                  type="button"
                   onClick={readBoardAloud}
                   className="sah-btn-ghost px-3 py-2 flex items-center gap-1.5"
                 >
                   <Volume2 size={14} /> {t.play.readBoard}
+                </button>
+                <button
+                  type="button"
+                  onClick={repeatLastMoveAloud}
+                  className="sah-btn-ghost px-3 py-2 flex items-center gap-1.5"
+                >
+                  <RotateCw size={13} /> {t.play.repeatMove}
                 </button>
                 <form
                   onSubmit={(e) => {
@@ -1147,15 +1301,61 @@ export const PlayPage: React.FC = () => {
 
         {/* Right Side Panel */}
         <div className="lg:col-span-4 xl:col-span-4 space-y-3">
+          {/* Blunder Alert & Bot Quip placed in side panel so chessboard never jumps vertically */}
+          {mode === 'bot' && blunderAlert && !gameOver && (
+            <div
+              className={`px-3.5 py-2.5 rounded-2xl border flex flex-wrap items-center justify-between gap-2 text-xs ${
+                blunderAlert.severity === 'blunder'
+                  ? 'bg-red-500/15 border-red-500/50 text-red-200'
+                  : 'bg-amber-500/15 border-amber-500/50 text-amber-200'
+              }`}
+            >
+              <div className="flex items-center gap-2 min-w-0">
+                <AlertTriangle size={16} className={blunderAlert.severity === 'blunder' ? 'text-red-400 shrink-0' : 'text-amber-400 shrink-0'} />
+                <div className="leading-snug">
+                  <strong className="uppercase">{blunderAlert.severity}!</strong>{' '}
+                  <span className="font-mono-num">{blunderAlert.playedSan}</span> {t.play.blunderDropped} {blunderAlert.winProbLoss}%
+                  {blunderAlert.bestSan && (
+                    <> · {t.play.blunderBestWas} <strong className="font-mono-num text-emerald-300">{blunderAlert.bestSan}</strong>.</>
+                  )}
+                </div>
+              </div>
+              <div className="flex items-center gap-1.5 shrink-0">
+                <button
+                  onClick={undoBlunder}
+                  className="px-2.5 py-1 rounded-lg bg-[var(--card)] border border-[var(--border)] text-[var(--fg)] font-semibold hover:bg-[var(--card-hover)] flex items-center gap-1 cursor-pointer"
+                >
+                  <Undo2 size={12} /> {t.common.undo}
+                </button>
+                <button
+                  onClick={() => setBlunderAlert(null)}
+                  className="p-1 rounded-lg hover:bg-black/20 cursor-pointer"
+                  title={t.play.dismiss}
+                >
+                  <X size={13} />
+                </button>
+              </div>
+            </div>
+          )}
+
+          {botQuip && mode === 'bot' && (
+            <div className="px-3.5 py-2 rounded-2xl bg-[var(--card)] border border-[var(--border)] text-xs text-[var(--fg-muted)] flex items-center gap-2">
+              <span>{selectedBot.avatarEmoji}</span>
+              <span className="italic">"{botQuip}"</span>
+            </div>
+          )}
+
           <div className="sah-card p-4 space-y-3">
             <div className="flex items-center justify-between">
               <div>
                 <h2 className="font-bold text-sm">{statusText || `${selectedTc.label} • ${selectedVariant}`}</h2>
                 <p className="text-xs text-[var(--fg-muted)]">
-                  {gameOver ? `${gameOver.result} — ${gameOver.reason}` : `${chess.turn() === 'w' ? 'White' : 'Black'} to move`}
+                  {gameOver
+                    ? `${gameOver.result} — ${gameOver.reason}`
+                    : `${chess.turn() === 'w' ? t.common.white : t.common.black} ${t.play.toMove}`}
                 </p>
               </div>
-              <button onClick={() => setMode('hub')} className="sah-btn-ghost p-2" title="Back to Play Hub">
+              <button onClick={() => setMode('hub')} className="sah-btn-ghost p-2" title={t.common.back} aria-label={t.common.back}>
                 <X size={16} />
               </button>
             </div>
@@ -1171,13 +1371,13 @@ export const PlayPage: React.FC = () => {
                     onClick={() => openInAnalyze({ initialFen, moves, whiteName: bottomLabel, blackName: topLabel })}
                     className="sah-btn-primary py-2 flex items-center justify-center gap-1.5"
                   >
-                    <Sparkles size={14} /> Game Review
+                    <Sparkles size={14} /> {t.play.gameReview}
                   </button>
                   <button
                     onClick={() => mode === 'online' ? setMode('hub') : startLocalGame(mode)}
                     className="sah-btn-ghost py-2 flex items-center justify-center gap-1.5"
                   >
-                    <RotateCw size={14} /> New Game
+                    <RotateCw size={14} /> {t.common.newGame}
                   </button>
                 </div>
               </div>
@@ -1186,7 +1386,7 @@ export const PlayPage: React.FC = () => {
             {/* Move List */}
             <div className="max-h-56 overflow-y-auto rounded-xl bg-[var(--bg)] border border-[var(--border-subtle)] p-2.5 font-mono-num text-xs space-y-1">
               {movePairs.length === 0 ? (
-                <div className="text-[var(--fg-muted)] text-center py-6 font-sans">Moves will appear here.</div>
+                <div className="text-[var(--fg-muted)] text-center py-6 font-sans">{t.play.movesAppearHere}</div>
               ) : (
                 movePairs.map((p) => (
                   <div key={p.num} className="grid grid-cols-12 gap-1 px-1.5 py-0.5 rounded hover:bg-[var(--card)]">
@@ -1204,7 +1404,7 @@ export const PlayPage: React.FC = () => {
                 onClick={() => setOrientation((o) => (o === 'w' ? 'b' : 'w'))}
                 className="sah-btn-ghost px-3 py-2 flex items-center gap-1.5"
               >
-                <RotateCw size={14} /> Flip
+                <RotateCw size={14} /> {t.common.flip}
               </button>
               {mode === 'bot' && (
                 <button
@@ -1213,9 +1413,8 @@ export const PlayPage: React.FC = () => {
                     setBlunderAlert(null);
                   }}
                   className={`sah-btn-ghost px-3 py-2 flex items-center gap-1.5 ${blunderAlertEnabled ? 'border-amber-500/60 text-amber-400' : ''}`}
-                  title="Warn when you make a blunder or mistake against bots"
                 >
-                  <AlertTriangle size={13} /> Blunder Alert: {blunderAlertEnabled ? 'ON' : 'OFF'}
+                  <AlertTriangle size={13} /> {t.play.blunderAlert}: {blunderAlertEnabled ? t.common.on : t.common.off}
                 </button>
               )}
               {mode === 'otb' && (
@@ -1223,7 +1422,7 @@ export const PlayPage: React.FC = () => {
                   onClick={() => setRotateTop((r) => !r)}
                   className={`sah-btn-ghost px-3 py-2 ${rotateTop ? 'border-[var(--accent)] text-[var(--accent)]' : ''}`}
                 >
-                  {rotateTop ? 'Rotate Top: ON' : 'Rotate Top'}
+                  {t.play.rotateTop}: {rotateTop ? t.common.on : t.common.off}
                 </button>
               )}
               {(mode === 'bot' || mode === 'otb') && !gameOver && moves.length > 0 && (
@@ -1237,14 +1436,16 @@ export const PlayPage: React.FC = () => {
                       for (const san of nextMoves) temp.move(san);
                       if (temp.turn() !== playerColor) nextMoves.pop();
                     }
-                    for (const san of nextMoves) c.move(san);
+                    let lv: ReturnType<Chess['move']> | null = null;
+                    for (const san of nextMoves) lv = c.move(san);
+                    lastVerboseMoveRef.current = lv;
                     setChess(c);
                     setMoves(nextMoves);
                     setBlunderAlert(null);
                   }}
                   className="sah-btn-ghost px-3 py-2"
                 >
-                  Takeback
+                  {t.common.undo}
                 </button>
               )}
               {isOnlinePlayer && !gameOver && (
@@ -1253,13 +1454,13 @@ export const PlayPage: React.FC = () => {
                     onClick={() => onlineGame && getSocket().emit('game:draw-offer', { gameId: onlineGame.id })}
                     className="sah-btn-ghost px-3 py-2 flex items-center gap-1.5"
                   >
-                    <Handshake size={14} /> {drawOfferBy && drawOfferBy !== onlineColor ? 'Accept Draw' : 'Draw'}
+                    <Handshake size={14} /> {drawOfferBy && drawOfferBy !== onlineColor ? t.play.acceptDraw : t.common.draw}
                   </button>
                   <button
                     onClick={() => onlineGame && getSocket().emit('game:resign', { gameId: onlineGame.id })}
                     className="sah-btn-ghost px-3 py-2 text-[var(--danger)] flex items-center gap-1.5"
                   >
-                    <Flag size={14} /> Resign
+                    <Flag size={14} /> {t.common.resign}
                   </button>
                 </>
               )}
@@ -1268,7 +1469,7 @@ export const PlayPage: React.FC = () => {
                   onClick={() => finishLocalGame(chess, playerColor === 'w' ? '0-1' : '1-0', 'Resignation', moves)}
                   className="sah-btn-ghost px-3 py-2 text-[var(--danger)] flex items-center gap-1.5"
                 >
-                  <Flag size={14} /> Resign
+                  <Flag size={14} /> {t.common.resign}
                 </button>
               )}
             </div>
@@ -1277,10 +1478,10 @@ export const PlayPage: React.FC = () => {
           {/* Online Chat */}
           {mode === 'online' && onlineGame && (
             <div className="sah-card p-4 space-y-2.5">
-              <h3 className="text-xs font-bold uppercase tracking-wider text-[var(--fg-muted)]">Game Chat</h3>
+              <h3 className="text-xs font-bold uppercase tracking-wider text-[var(--fg-muted)]">{t.play.gameChat}</h3>
               <div className="max-h-36 overflow-y-auto space-y-1.5 text-xs pr-1">
                 {chatMessages.length === 0 && (
-                  <p className="text-[var(--fg-muted)]">Say good luck!</p>
+                  <p className="text-[var(--fg-muted)]">{t.play.sayGoodLuck}</p>
                 )}
                 {chatMessages.map((msg) => (
                   <div key={msg.id} className="leading-snug">
@@ -1301,10 +1502,10 @@ export const PlayPage: React.FC = () => {
                 <input
                   value={chatInput}
                   onChange={(e) => setChatInput(e.target.value)}
-                  placeholder="Type a message..."
+                  placeholder={t.play.typeMessage}
                   className="sah-input flex-1 px-3 py-1.5 text-xs"
                 />
-                <button type="submit" className="sah-btn-primary px-3 py-1.5 text-xs">Send</button>
+                <button type="submit" className="sah-btn-primary px-3 py-1.5 text-xs">{t.common.send}</button>
               </form>
             </div>
           )}
@@ -1319,10 +1520,8 @@ export const PlayPage: React.FC = () => {
       {/* Top Hero */}
       <div className="flex flex-col sm:flex-row sm:items-end sm:justify-between gap-3">
         <div>
-          <h1 className="text-2xl sm:text-3xl font-extrabold tracking-tight">Play Chess</h1>
-          <p className="text-sm text-[var(--fg-muted)] mt-0.5">
-            Instant matchmaking, offline Stockfish &amp; Maia bots, Chess960, Odds, Pass &amp; Play, and OTB clock.
-          </p>
+          <h1 className="text-2xl sm:text-3xl font-extrabold tracking-tight">{t.play.title}</h1>
+          <p className="text-sm text-[var(--fg-muted)] mt-0.5">{t.play.subtitle}</p>
         </div>
         {/* Variant Selector */}
         <div className="flex flex-wrap items-center gap-2 text-xs">
@@ -1344,7 +1543,7 @@ export const PlayPage: React.FC = () => {
 
       {selectedVariant === 'odds' && (
         <div className="sah-card p-3.5 flex flex-wrap items-center gap-2 text-xs">
-          <span className="font-semibold text-[var(--gold)] mr-1">Handicap:</span>
+          <span className="font-semibold text-[var(--gold)] mr-1">{t.play.handicap}</span>
           {ODDS_OPTIONS.map((o) => (
             <button
               key={o.id}
@@ -1364,13 +1563,13 @@ export const PlayPage: React.FC = () => {
       {/* Quick Pair Grid */}
       <section className="space-y-3">
         <div className="flex items-center justify-between">
-          <h2 className="text-xs font-bold uppercase tracking-wider text-[var(--fg-muted)]">Quick Pair Online</h2>
+          <h2 className="text-xs font-bold uppercase tracking-wider text-[var(--fg-muted)]">{t.play.quickPair}</h2>
           {queueing && (
             <button
               onClick={() => { getSocket().emit('queue:leave'); setQueueing(false); }}
               className="text-xs text-[var(--danger)] font-medium cursor-pointer"
             >
-              Cancel search
+              {t.play.cancelSearch}
             </button>
           )}
         </div>
@@ -1396,9 +1595,9 @@ export const PlayPage: React.FC = () => {
           <div className="sah-card p-3.5 flex items-center justify-between border-[var(--accent)] text-sm">
             <span className="flex items-center gap-2.5">
               <Search size={16} className="text-[var(--accent)] animate-pulse" />
-              Searching for a <strong>{selectedTc.label}</strong> ({selectedVariant}) opponent…
+              {t.play.searchingOpponent} <strong>{selectedTc.label}</strong> ({selectedVariant})
             </span>
-            <span className="text-xs text-[var(--fg-muted)]">Open a 2nd browser tab to match instantly!</span>
+            <span className="text-xs text-[var(--fg-muted)]">{t.play.openSecondTab}</span>
           </div>
         )}
       </section>
@@ -1470,12 +1669,12 @@ export const PlayPage: React.FC = () => {
               <div className="flex items-center justify-between gap-2">
                 <div>
                   <h3 className="font-extrabold text-base">{t.play.chooseComputer}</h3>
-                  <p className="text-xs text-emerald-400">Stockfish 19 WASM · 100% Offline</p>
+                  <p className="text-xs text-emerald-400">{t.play.stockfishOffline}</p>
                 </div>
                 <button
                   onClick={() => setBotPanelOpen(false)}
                   className="sah-btn-ghost p-2"
-                  aria-label="Close"
+                  aria-label={t.common.close}
                 >
                   <X size={16} />
                 </button>
@@ -1591,39 +1790,37 @@ export const PlayPage: React.FC = () => {
       {/* Challenge by Link */}
       <section className="sah-card p-5 flex flex-col md:flex-row md:items-center md:justify-between gap-4">
         <div className="space-y-1">
-          <h3 className="font-bold text-sm flex items-center gap-2"><Link2 size={16} className="text-[var(--accent)]" /> Challenge a Friend by Link</h3>
+          <h3 className="font-bold text-sm flex items-center gap-2"><Link2 size={16} className="text-[var(--accent)]" /> {t.play.challengeTitle}</h3>
           <p className="text-xs text-[var(--fg-muted)]">
-            {challengeCode
-              ? 'Waiting for your friend to join… you can switch apps to send the link and the game will start automatically when you return.'
-              : `Create a private ${selectedTc.label} (${selectedVariant}) invite code or join an existing match.`}
+            {challengeCode ? t.play.waitingFriend : t.play.createInviteDesc}
           </p>
         </div>
 
         <div className="flex flex-wrap items-center gap-2 text-xs">
           <button onClick={createChallengeLink} className="sah-btn-primary px-4 py-2">
-            {challengeCode ? 'New Link' : 'Create Link'}
+            {challengeCode ? t.play.newLink : t.play.createLink}
           </button>
           {challengeCode && (
             <>
               <button
                 onClick={shareOrCopyChallenge}
                 className="sah-btn-ghost px-3 py-2 flex items-center gap-1.5 font-mono-num border-[var(--accent)] text-[var(--accent)]"
-                title="Share or copy invite link"
+                title={t.play.shareCode}
               >
                 {typeof navigator !== 'undefined' && 'share' in navigator ? <Share2 size={13} /> : <Copy size={13} />}
-                {linkCopied ? 'Copied!' : `Share: ${challengeCode}`}
+                {linkCopied ? t.play.copied : `${t.play.shareCode}: ${challengeCode}`}
               </button>
               <button
                 onClick={() => setChallengeCode(null)}
                 className="sah-btn-ghost p-2 text-[var(--fg-muted)]"
-                title="Cancel invite"
+                title={t.common.cancel}
               >
                 <X size={13} />
               </button>
             </>
           )}
           <input
-            placeholder="Enter code…"
+            placeholder={t.play.enterCode}
             value={joinCodeInput}
             onChange={(e) => setJoinCodeInput(e.target.value)}
             className="sah-input px-3 py-2 w-28"
@@ -1635,7 +1832,7 @@ export const PlayPage: React.FC = () => {
             }}
             className="sah-btn-ghost px-3 py-2"
           >
-            Join
+            {t.play.join}
           </button>
         </div>
       </section>

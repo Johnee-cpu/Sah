@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { Chess, type Square } from 'chess.js';
 import {
   ChevronLeft,
@@ -30,6 +30,8 @@ import { stockfishClient, type EngineStatus } from '../lib/stockfishWorker';
 import { exportTextFile, recordGameReplayWebm, renderGameSnapshotPng } from '../lib/pgnGif';
 import { apiFetch } from '../lib/api';
 import { useApp } from '../lib/store';
+import { getPack } from '../lib/i18n';
+import { formatMoveForSpeech, speakImmediate } from '../lib/voice';
 
 const BADGE_COLORS: Record<MoveClassification, { label: string; color: string }> = {
   brilliant: { label: '!!', color: '#22d3ee' },
@@ -46,6 +48,7 @@ const BADGE_COLORS: Record<MoveClassification, { label: string; color: string }>
 
 export const AnalyzePage: React.FC = () => {
   const { settings, effectiveTier, pendingAnalysis, clearPendingAnalysis, setActiveTab } = useApp();
+  const t = getPack(settings.language);
 
   const [initialFen, setInitialFen] = useState(STANDARD_FEN);
   const [moves, setMoves] = useState<string[]>([]);
@@ -68,6 +71,7 @@ export const AnalyzePage: React.FC = () => {
   const [retryMode, setRetryMode] = useState(false);
   const [retryMsg, setRetryMsg] = useState('');
   const [exportMsg, setExportMsg] = useState('');
+  const prevPlyRef = useRef<number>(0);
 
   useEffect(() => stockfishClient.onStatusChange(setSfStatus), []);
 
@@ -87,23 +91,74 @@ export const AnalyzePage: React.FC = () => {
       .catch(() => {});
   }, []);
 
-  const { currentChess, lastMove } = useMemo(() => {
+  // Keyboard arrow navigation without ever scrolling the page
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      const target = e.target as HTMLElement | null;
+      if (target && (target.tagName === 'INPUT' || target.tagName === 'TEXTAREA' || target.tagName === 'SELECT')) {
+        return;
+      }
+      if (e.key === 'ArrowLeft') {
+        e.preventDefault();
+        setPly((p) => Math.max(0, p - 1));
+      } else if (e.key === 'ArrowRight') {
+        e.preventDefault();
+        setPly((p) => Math.min(moves.length, p + 1));
+      } else if (e.key === 'Home') {
+        e.preventDefault();
+        setPly(0);
+      } else if (e.key === 'End') {
+        e.preventDefault();
+        setPly(moves.length);
+      }
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [moves.length]);
+
+  const { currentChess, lastMove, lastVerboseMove } = useMemo(() => {
     const c = new Chess(initialFen);
     let lm: { from: string; to: string } | null = null;
+    let lvm: ReturnType<Chess['move']> | null = null;
     for (let i = 0; i < Math.min(ply, moves.length); i++) {
       try {
         const m = c.move(moves[i]);
-        if (m) lm = { from: m.from, to: m.to };
+        if (m) {
+          lm = { from: m.from, to: m.to };
+          lvm = m;
+        }
       } catch {
         break;
       }
     }
-    return { currentChess: c, lastMove: lm };
+    return { currentChess: c, lastMove: lm, lastVerboseMove: lvm };
   }, [initialFen, moves, ply]);
 
   const currentFen = currentChess.fen();
 
+  // Announce stepped moves aloud for blind/vision-impaired users during game review
+  useEffect(() => {
+    if (prevPlyRef.current === ply) return;
+    prevPlyRef.current = ply;
+    if (!settings.spokenMovesEnabled) return;
+    if (ply === 0) {
+      void speakImmediate(t.speech.noMovesYet, settings.language, true, settings.speechRate);
+    } else if (lastVerboseMove) {
+      const spoken = formatMoveForSpeech(
+        lastVerboseMove,
+        settings.language,
+        currentChess.turn(),
+        currentChess.inCheck(),
+        currentChess.isCheckmate(),
+        currentChess.isDraw(),
+        false
+      );
+      void speakImmediate(spoken, settings.language, true, settings.speechRate);
+    }
+  }, [ply, lastVerboseMove, currentChess, settings.spokenMovesEnabled, settings.language, settings.speechRate, t.speech.noMovesYet]);
+
   // Streaming Stockfish 19 search whenever position/depth/toggle changes
+  // IMPORTANT: Preserve previous `lines` array while recalculating so the right panel NEVER collapses/jumps!
   useEffect(() => {
     if (!engineOn || reviewing) {
       stockfishClient.stop();
@@ -113,8 +168,11 @@ export const AnalyzePage: React.FC = () => {
     }
 
     let cancelled = false;
-    // Instant local estimate so eval bar reacts with zero latency
-    setLiveEval(analyzePositionLocal(currentFen, 2));
+    const instant = analyzePositionLocal(currentFen, 2);
+    setLiveEval((prev) => ({
+      ...instant,
+      lines: prev?.lines,
+    }));
     setSearching(true);
 
     stockfishClient
@@ -193,7 +251,7 @@ export const AnalyzePage: React.FC = () => {
       setReport(null);
       setShowImport(false);
     } catch {
-      setExportMsg('Could not parse PGN — check formatting.');
+      setExportMsg(t.analyze.pgnError);
     }
   };
 
@@ -206,7 +264,7 @@ export const AnalyzePage: React.FC = () => {
       setReport(null);
       setShowImport(false);
     } catch {
-      setExportMsg('Invalid FEN string.');
+      setExportMsg(t.analyze.fenError);
     }
   };
 
@@ -214,9 +272,9 @@ export const AnalyzePage: React.FC = () => {
     if (retryMode && activeAnalyzed?.bestMoveUci) {
       const played = `${mv.from}${mv.to}${mv.promotion || ''}`;
       if (played.slice(0, 4) === activeAnalyzed.bestMoveUci.slice(0, 4)) {
-        setRetryMsg(`Spot on! ${activeAnalyzed.bestMoveSan} is the best move.`);
+        setRetryMsg(`✓ ${activeAnalyzed.bestMoveSan}`);
       } else {
-        setRetryMsg(`Try again! Look for a stronger move than ${played}.`);
+        setRetryMsg(`✕ ${played}`);
       }
       return false;
     }
@@ -240,7 +298,7 @@ export const AnalyzePage: React.FC = () => {
     if (target >= 0) {
       setPly(target + 1);
       setRetryMode(true);
-      setRetryMsg(`Find the better move on ply ${target + 1} (instead of ${report.moves[target].san}).`);
+      setRetryMsg(`#${target + 1}: ${report.moves[target].san}`);
     }
   };
 
@@ -260,10 +318,10 @@ export const AnalyzePage: React.FC = () => {
 
   const exportVideoReplay = async () => {
     if (moves.length === 0) return;
-    setExportMsg('Recording replay clip…');
+    setExportMsg(t.analyze.recordingReplay);
     const blob = await recordGameReplayWebm(initialFen, moves, 'Sah Replay');
     if (!blob) {
-      setExportMsg('Replay recording unavailable in this browser.');
+      setExportMsg(t.analyze.replayUnavailable);
       return;
     }
     const url = URL.createObjectURL(blob);
@@ -272,7 +330,7 @@ export const AnalyzePage: React.FC = () => {
     a.download = 'sah-replay.webm';
     a.click();
     setTimeout(() => URL.revokeObjectURL(url), 2000);
-    setExportMsg('Replay downloaded!');
+    setExportMsg(t.analyze.replayDownloaded);
   };
 
   const arrowList =
@@ -281,14 +339,14 @@ export const AnalyzePage: React.FC = () => {
       : [];
 
   return (
-    <div className="max-w-6xl mx-auto space-y-5">
+    <div className="max-w-6xl mx-auto space-y-4">
       <div className="flex flex-wrap items-center justify-between gap-3">
-        <div>
+        <div className="min-w-0">
           <h1 className="text-2xl font-extrabold flex items-center gap-2">
-            <Microscope size={24} className="text-[var(--accent)]" /> Analyze &amp; Game Review
+            <Microscope size={24} className="text-[var(--accent)] shrink-0" /> {t.analyze.title}
           </h1>
-          <p className="text-xs text-[var(--fg-muted)] flex flex-wrap items-center gap-2 mt-0.5">
-            <span className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-full border font-semibold ${
+          <div className="text-xs text-[var(--fg-muted)] flex items-center gap-2 mt-0.5 min-h-[24px] overflow-hidden">
+            <span className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-full border font-semibold whitespace-nowrap shrink-0 font-mono-num ${
               sfStatus === 'ready'
                 ? 'border-emerald-500/40 bg-emerald-500/10 text-emerald-400'
                 : sfStatus === 'loading'
@@ -297,41 +355,41 @@ export const AnalyzePage: React.FC = () => {
             }`}>
               <Cpu size={11} />
               {sfStatus === 'ready'
-                ? `Stockfish 19 WASM${liveEval?.source === 'stockfish-wasm' ? ` • d${liveEval.depth}` : ''}${searching ? '…' : ''}`
+                ? `Stockfish 19 • d${String(liveEval?.depth ?? 0).padStart(2, '0')}${searching ? '…' : ' '}`
                 : sfStatus === 'loading'
-                  ? 'Loading Stockfish 19…'
-                  : 'Local Engine Fallback'}
+                  ? t.analyze.loadingSf
+                  : t.analyze.localFallback}
             </span>
-            <span>Unlimited offline analysis + Game Review, phase splits &amp; Coach notes.</span>
-          </p>
+            <span className="truncate">{t.analyze.subtitle}</span>
+          </div>
         </div>
 
-        <div className="flex flex-wrap items-center gap-2 text-xs">
+        <div className="flex flex-wrap items-center gap-2 text-xs shrink-0">
           <select
             value={targetDepth}
             onChange={(e) => setTargetDepth(Number(e.target.value))}
             className="sah-input px-2.5 py-1.5"
-            title="Target Stockfish depth"
+            aria-label={t.analyze.engine}
           >
-            <option value={10}>Depth 10 (Fast)</option>
-            <option value={14}>Depth 14 (Strong)</option>
-            <option value={18}>Depth 18 (Deep)</option>
+            <option value={10}>{t.analyze.depthFast}</option>
+            <option value={14}>{t.analyze.depthStrong}</option>
+            <option value={18}>{t.analyze.depthDeep}</option>
           </select>
           <button
             onClick={() => setEngineOn((v) => !v)}
             className={`sah-btn-ghost px-3 py-1.5 ${engineOn ? 'border-[var(--accent)] text-[var(--accent)]' : ''}`}
           >
-            Engine: {engineOn ? 'ON' : 'OFF'}
+            {t.analyze.engine}: {engineOn ? t.common.on : t.common.off}
           </button>
           <button onClick={() => setShowImport((v) => !v)} className="sah-btn-ghost px-3 py-1.5 flex items-center gap-1.5">
-            <Upload size={13} /> Import PGN/FEN
+            <Upload size={13} /> {t.analyze.importPgnFen}
           </button>
           <button
             onClick={triggerGameReview}
             disabled={reviewing || moves.length === 0}
             className="sah-btn-primary px-4 py-1.5 flex items-center gap-1.5"
           >
-            <Sparkles size={13} /> {reviewing ? `Reviewing ${reviewPct}%` : 'Run Game Review'}
+            <Sparkles size={13} /> {reviewing ? `${t.analyze.reviewing} ${reviewPct}%` : t.analyze.runGameReview}
           </button>
         </div>
       </div>
@@ -339,25 +397,25 @@ export const AnalyzePage: React.FC = () => {
       {showImport && (
         <div className="sah-card p-4 grid grid-cols-1 md:grid-cols-2 gap-4 text-xs">
           <div className="space-y-2">
-            <div className="font-bold">Load PGN</div>
+            <div className="font-bold">{t.analyze.loadPgn}</div>
             <textarea rows={3} value={pgnInput} onChange={(e) => setPgnInput(e.target.value)} placeholder="1. e4 e5 2. Nf3 Nc6 ..." className="sah-input w-full p-2.5 font-mono-num" />
-            <button onClick={handleLoadPgn} className="sah-btn-primary px-3 py-1.5">Load PGN</button>
+            <button onClick={handleLoadPgn} className="sah-btn-primary px-3 py-1.5">{t.analyze.loadPgn}</button>
           </div>
           <div className="space-y-2">
-            <div className="font-bold">Board Editor / Load FEN</div>
+            <div className="font-bold">{t.analyze.boardEditor}</div>
             <input value={fenInput} onChange={(e) => setFenInput(e.target.value)} className="sah-input w-full px-3 py-2 font-mono-num" />
             <div className="flex gap-2">
-              <button onClick={handleLoadFen} className="sah-btn-primary px-3 py-1.5">Load FEN</button>
-              <button onClick={() => setFenInput(STANDARD_FEN)} className="sah-btn-ghost px-3 py-1.5">Reset Start</button>
+              <button onClick={handleLoadFen} className="sah-btn-primary px-3 py-1.5">{t.analyze.loadFen}</button>
+              <button onClick={() => setFenInput(STANDARD_FEN)} className="sah-btn-ghost px-3 py-1.5">{t.analyze.resetStart}</button>
             </div>
           </div>
         </div>
       )}
 
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-5 items-start">
-        {/* Board + Eval Bar */}
-        <div className="lg:col-span-7 space-y-3">
-          <div className="flex items-stretch gap-2.5 max-w-[620px] mx-auto w-full">
+        {/* Sticky, Fixed-Size Board + Eval Bar Column (never jumps when stepping moves!) */}
+        <div className="lg:col-span-7 lg:sticky lg:top-0 space-y-3">
+          <div className="flex items-stretch gap-2.5 max-w-[min(600px,calc(100vh-225px))] mx-auto w-full">
             <EvalBar evalCp={liveEval?.evalCp ?? 0} orientation={orientation} />
             <div className="flex-1 min-w-0">
               <ChessBoard
@@ -375,79 +433,99 @@ export const AnalyzePage: React.FC = () => {
           </div>
 
           {/* Playback Controls */}
-          <div className="max-w-[620px] mx-auto flex flex-wrap items-center justify-between gap-2 text-xs">
+          <div className="max-w-[min(600px,calc(100vh-225px))] mx-auto flex flex-wrap items-center justify-between gap-2 text-xs">
             <div className="flex items-center gap-1.5">
-              <button onClick={() => setPly(0)} className="sah-btn-ghost p-2" title="Start"><RotateCcw size={14} /></button>
-              <button onClick={() => setPly((p) => Math.max(0, p - 1))} className="sah-btn-ghost p-2" title="Prev"><ChevronLeft size={16} /></button>
-              <span className="font-mono-num px-2 text-[var(--fg-muted)]">{ply} / {moves.length}</span>
-              <button onClick={() => setPly((p) => Math.min(moves.length, p + 1))} className="sah-btn-ghost p-2" title="Next"><ChevronRight size={16} /></button>
-              <button onClick={() => setPly(moves.length)} className="sah-btn-ghost p-2" title="End"><Play size={14} /></button>
+              <button type="button" onClick={() => setPly(0)} className="sah-btn-ghost p-2" title={t.analyze.startPos} aria-label={t.analyze.startPos}><RotateCcw size={14} /></button>
+              <button type="button" onClick={() => setPly((p) => Math.max(0, p - 1))} className="sah-btn-ghost p-2" title={t.analyze.prevMove} aria-label={t.analyze.prevMove}><ChevronLeft size={16} /></button>
+              <span className="font-mono-num px-2 min-w-[54px] text-center text-[var(--fg-muted)]">{ply} / {moves.length}</span>
+              <button type="button" onClick={() => setPly((p) => Math.min(moves.length, p + 1))} className="sah-btn-ghost p-2" title={t.analyze.nextMove} aria-label={t.analyze.nextMove}><ChevronRight size={16} /></button>
+              <button type="button" onClick={() => setPly(moves.length)} className="sah-btn-ghost p-2" title={t.analyze.endPos} aria-label={t.analyze.endPos}><Play size={14} /></button>
             </div>
             <div className="flex items-center gap-1.5">
-              <button onClick={() => setOrientation((o) => (o === 'w' ? 'b' : 'w'))} className="sah-btn-ghost px-2.5 py-1.5 flex items-center gap-1"><RotateCw size={13} /> Flip</button>
-              <button onClick={exportPgn} className="sah-btn-ghost px-2.5 py-1.5 flex items-center gap-1"><Download size={13} /> PGN</button>
-              <button onClick={exportSnapshot} className="sah-btn-ghost px-2.5 py-1.5">PNG</button>
-              <button onClick={exportVideoReplay} className="sah-btn-ghost px-2.5 py-1.5 flex items-center gap-1"><Film size={13} /> Replay</button>
+              <button type="button" onClick={() => setOrientation((o) => (o === 'w' ? 'b' : 'w'))} className="sah-btn-ghost px-2.5 py-1.5 flex items-center gap-1"><RotateCw size={13} /> {t.common.flip}</button>
+              <button type="button" onClick={exportPgn} className="sah-btn-ghost px-2.5 py-1.5 flex items-center gap-1"><Download size={13} /> PGN</button>
+              <button type="button" onClick={exportSnapshot} className="sah-btn-ghost px-2.5 py-1.5">PNG</button>
+              <button type="button" onClick={exportVideoReplay} className="sah-btn-ghost px-2.5 py-1.5 flex items-center gap-1"><Film size={13} /> {t.analyze.replay}</button>
             </div>
           </div>
-          {exportMsg && <p className="text-center text-xs text-[var(--accent)]">{exportMsg}</p>}
+          <div className="min-h-[16px] text-center text-xs text-[var(--accent)]">{exportMsg}</div>
         </div>
 
-        {/* Review & Move List Panel */}
+        {/* Review & Move List Panel (fixed-height cards prevent any vertical reflow) */}
         <div className="lg:col-span-5 space-y-3.5">
-          {/* Active Coach Explanation */}
-          {activeAnalyzed && (
-            <div className="sah-card p-4 space-y-2 border-[var(--border)]">
-              <div className="flex items-center justify-between">
-                <div className="flex items-center gap-2">
-                  <span
-                    className="w-7 h-7 rounded-lg flex items-center justify-center font-bold text-xs text-[#0b0f14]"
-                    style={{ backgroundColor: BADGE_COLORS[activeAnalyzed.classification].color }}
-                  >
-                    {BADGE_COLORS[activeAnalyzed.classification].label}
-                  </span>
-                  <div>
-                    <div className="font-bold text-sm">{activeAnalyzed.san}</div>
-                    <div className="text-[11px] capitalize text-[var(--fg-muted)]">{activeAnalyzed.classification}</div>
+          {/* Active Coach Explanation — stays mounted with consistent min-height whenever report exists */}
+          {report && (
+            <div className="sah-card p-4 space-y-2 border-[var(--border)] min-h-[118px] flex flex-col justify-center">
+              {activeAnalyzed ? (
+                <>
+                  <div className="flex items-center justify-between">
+                    <div className="flex items-center gap-2">
+                      <span
+                        className="w-7 h-7 rounded-lg flex items-center justify-center font-bold text-xs text-[#0b0f14] shrink-0"
+                        style={{ backgroundColor: BADGE_COLORS[activeAnalyzed.classification].color }}
+                      >
+                        {BADGE_COLORS[activeAnalyzed.classification].label}
+                      </span>
+                      <div>
+                        <div className="font-bold text-sm">{activeAnalyzed.san}</div>
+                        <div className="text-[11px] capitalize text-[var(--fg-muted)]">{activeAnalyzed.classification}</div>
+                      </div>
+                    </div>
+                    <span className="font-mono-num text-xs text-[var(--fg-muted)]">
+                      Eval {(activeAnalyzed.evalAfterCp / 100).toFixed(2)}
+                    </span>
                   </div>
-                </div>
-                <span className="font-mono-num text-xs text-[var(--fg-muted)]">
-                  Eval {(activeAnalyzed.evalAfterCp / 100).toFixed(2)}
-                </span>
-              </div>
 
-              {canSeeCoach ? (
-                <p className="text-xs text-[var(--fg)] leading-relaxed bg-[var(--bg-elev)] p-2.5 rounded-xl border border-[var(--border-subtle)]">
-                  {activeAnalyzed.explanation}
-                </p>
+                  {canSeeCoach ? (
+                    <p className="text-xs text-[var(--fg)] leading-relaxed bg-[var(--bg-elev)] p-2.5 rounded-xl border border-[var(--border-subtle)] min-h-[42px]">
+                      {activeAnalyzed.explanation}
+                    </p>
+                  ) : (
+                    <div className="p-2.5 rounded-xl bg-[var(--bg-elev)] border border-[var(--border-subtle)] flex items-center justify-between text-xs min-h-[42px]">
+                      <span className="text-[var(--fg-muted)] flex items-center gap-1.5"><TierBadge tier="pro" locked /> {t.analyze.coachExplanations}</span>
+                      <button onClick={() => setActiveTab('settings')} className="text-[var(--accent)] font-semibold cursor-pointer">{t.analyze.tryProDemo}</button>
+                    </div>
+                  )}
+
+                  {retryMode && retryMsg && (
+                    <div className="text-xs font-medium text-[var(--gold)]">{retryMsg}</div>
+                  )}
+                </>
               ) : (
-                <div className="p-2.5 rounded-xl bg-[var(--bg-elev)] border border-[var(--border-subtle)] flex items-center justify-between text-xs">
-                  <span className="text-[var(--fg-muted)] flex items-center gap-1.5"><TierBadge tier="pro" locked /> Coach explanations</span>
-                  <button onClick={() => setActiveTab('settings')} className="text-[var(--accent)] font-semibold cursor-pointer">Try Pro Demo</button>
-                </div>
-              )}
-
-              {retryMode && retryMsg && (
-                <div className="text-xs font-medium text-[var(--gold)]">{retryMsg}</div>
+                <div className="text-xs text-[var(--fg-muted)] text-center py-4">{t.analyze.startPosSummary}</div>
               )}
             </div>
           )}
 
-          {/* Live Stockfish MultiPV Top Lines */}
-          {engineOn && liveEval?.lines && liveEval.lines.length > 0 && (
-            <div className="sah-card p-3.5 space-y-1.5">
+          {/* Live Stockfish MultiPV Top Lines — always mounted with fixed 3-row height so stepping moves never jumps */}
+          {engineOn && (
+            <div className="sah-card p-3.5 space-y-1.5 min-h-[146px]">
               <div className="flex items-center justify-between text-[11px] font-bold uppercase tracking-wider text-[var(--fg-muted)]">
-                <span className="flex items-center gap-1.5"><Cpu size={12} className="text-[var(--accent)]" /> Top Engine Lines (d{liveEval.depth})</span>
+                <span className="flex items-center gap-1.5">
+                  <Cpu size={12} className="text-[var(--accent)]" /> {t.analyze.topEngineLines} (d{liveEval?.depth ?? 0})
+                </span>
                 <span className="font-mono-num text-[10px]">Stockfish 19</span>
               </div>
               <div className="space-y-1">
-                {liveEval.lines.slice(0, 3).map((ln) => {
+                {[0, 1, 2].map((slotIdx) => {
+                  const ln = liveEval?.lines?.[slotIdx];
+                  if (!ln) {
+                    return (
+                      <div
+                        key={`placeholder-${slotIdx}`}
+                        className="w-full h-[30px] px-2.5 py-1.5 rounded-lg bg-[var(--bg-elev)]/60 flex items-center text-xs text-[var(--fg-muted)] font-mono-num"
+                      >
+                        {slotIdx === 0 ? t.analyze.calculatingLines : '—'}
+                      </div>
+                    );
+                  }
                   const scoreLabel = ln.mate !== undefined
                     ? `${ln.mate > 0 ? '+' : '-'}M${Math.abs(ln.mate)}`
                     : `${ln.evalCp >= 0 ? '+' : ''}${(ln.evalCp / 100).toFixed(2)}`;
                   return (
                     <button
                       key={ln.multipv}
+                      type="button"
                       onClick={() => {
                         const san = ln.pvSan[0];
                         if (!san) return;
@@ -459,7 +537,7 @@ export const AnalyzePage: React.FC = () => {
                           setReport(null);
                         }
                       }}
-                      className="w-full px-2.5 py-1.5 rounded-lg bg-[var(--bg-elev)] hover:bg-[var(--card-hover)] flex items-center gap-2.5 text-xs font-mono-num cursor-pointer text-left"
+                      className="w-full h-[30px] px-2.5 py-1.5 rounded-lg bg-[var(--bg-elev)] hover:bg-[var(--card-hover)] flex items-center gap-2.5 text-xs font-mono-num cursor-pointer text-left"
                     >
                       <span className={`font-bold w-12 shrink-0 ${ln.evalCp >= 0 ? 'text-[var(--accent)]' : 'text-[var(--danger)]'}`}>
                         {scoreLabel}
@@ -477,35 +555,39 @@ export const AnalyzePage: React.FC = () => {
             <div className="sah-card p-4 space-y-3">
               <div className="flex items-center justify-between">
                 <h3 className="text-xs font-bold uppercase tracking-wider text-[var(--fg-muted)] flex items-center gap-1.5">
-                  Game Review
+                  {t.analyze.gameReview}
                   {report.engineSource === 'stockfish-wasm' && (
                     <span className="px-1.5 py-0.5 rounded bg-emerald-500/15 text-emerald-400 text-[10px]">SF19</span>
                   )}
                 </h3>
                 <button onClick={jumpToNextMistake} className="text-xs text-[var(--accent)] font-semibold cursor-pointer">
-                  Retry Mistakes →
+                  {t.analyze.retryMistakes}
                 </button>
               </div>
               <div className="grid grid-cols-2 gap-2.5 text-center">
                 <div className="p-3 rounded-xl bg-[var(--bg-elev)] border border-[var(--border-subtle)]">
-                  <div className="text-[11px] text-[var(--fg-muted)]">White Accuracy</div>
+                  <div className="text-[11px] text-[var(--fg-muted)]">{t.analyze.whiteAccuracy}</div>
                   <div className="font-mono-num text-2xl font-extrabold text-[var(--accent)]">{report.whiteAccuracy}%</div>
-                  <div className="text-[10px] text-[var(--fg-muted)]">Est. Elo {report.whiteEstElo}</div>
+                  <div className="text-[10px] text-[var(--fg-muted)]">{t.analyze.estElo} {report.whiteEstElo}</div>
                 </div>
                 <div className="p-3 rounded-xl bg-[var(--bg-elev)] border border-[var(--border-subtle)]">
-                  <div className="text-[11px] text-[var(--fg-muted)]">Black Accuracy</div>
+                  <div className="text-[11px] text-[var(--fg-muted)]">{t.analyze.blackAccuracy}</div>
                   <div className="font-mono-num text-2xl font-extrabold text-[var(--gold)]">{report.blackAccuracy}%</div>
-                  <div className="text-[10px] text-[var(--fg-muted)]">Est. Elo {report.blackEstElo}</div>
+                  <div className="text-[10px] text-[var(--fg-muted)]">{t.analyze.estElo} {report.blackEstElo}</div>
                 </div>
               </div>
 
               {/* Phase Accuracy Split */}
               <div className="grid grid-cols-3 gap-1.5 text-center text-[11px]">
-                {(['opening', 'middlegame', 'endgame'] as const).map((ph) => (
-                  <div key={ph} className="p-2 rounded-lg bg-[var(--bg)] border border-[var(--border-subtle)]">
-                    <div className="capitalize text-[var(--fg-muted)]">{ph}</div>
+                {([
+                  { key: 'opening' as const, label: t.analyze.opening },
+                  { key: 'middlegame' as const, label: t.analyze.middlegame },
+                  { key: 'endgame' as const, label: t.analyze.endgame },
+                ]).map((ph) => (
+                  <div key={ph.key} className="p-2 rounded-lg bg-[var(--bg)] border border-[var(--border-subtle)]">
+                    <div className="text-[var(--fg-muted)]">{ph.label}</div>
                     <div className="font-mono-num font-bold mt-0.5">
-                      {Math.round(report.phaseAccuracy[ph].w)} / {Math.round(report.phaseAccuracy[ph].b)}
+                      {Math.round(report.phaseAccuracy[ph.key].w)} / {Math.round(report.phaseAccuracy[ph.key].b)}
                     </div>
                   </div>
                 ))}
@@ -534,13 +616,15 @@ export const AnalyzePage: React.FC = () => {
           {/* Move List */}
           <div className="sah-card p-4 space-y-2.5">
             <div className="flex items-center justify-between text-xs">
-              <span className="font-bold uppercase tracking-wider text-[var(--fg-muted)]">Moves</span>
-              {liveEval && <span className="font-mono-num text-[var(--accent)]">Best: {liveEval.bestMoveSan}</span>}
+              <span className="font-bold uppercase tracking-wider text-[var(--fg-muted)]">{t.common.moves}</span>
+              <span className="font-mono-num text-[var(--accent)] min-h-[16px]">
+                {liveEval?.bestMoveSan ? `${t.common.best}: ${liveEval.bestMoveSan}` : ''}
+              </span>
             </div>
             <div className="max-h-56 overflow-y-auto grid grid-cols-2 gap-1 font-mono-num text-xs">
               {moves.length === 0 ? (
                 <div className="col-span-2 py-6 text-center text-[var(--fg-muted)] font-sans">
-                  Make moves on the board, import a PGN, or pick a recent game below.
+                  {t.analyze.movesEmpty}
                 </div>
               ) : (
                 moves.map((m, idx) => {
@@ -549,6 +633,7 @@ export const AnalyzePage: React.FC = () => {
                   return (
                     <button
                       key={`${idx}-${m}`}
+                      type="button"
                       onClick={() => { setPly(idx + 1); setRetryMode(false); }}
                       className={`px-2 py-1 rounded-lg text-left flex items-center justify-between cursor-pointer ${
                         active ? 'bg-[var(--accent)] text-[var(--accent-fg)] font-bold' : 'bg-[var(--bg-elev)] hover:bg-[var(--card-hover)]'
@@ -573,11 +658,12 @@ export const AnalyzePage: React.FC = () => {
           {/* Load Recent Archive Games */}
           {recentGames.length > 0 && (
             <div className="sah-card p-4 space-y-2">
-              <div className="text-xs font-bold uppercase tracking-wider text-[var(--fg-muted)]">Recent Games</div>
+              <div className="text-xs font-bold uppercase tracking-wider text-[var(--fg-muted)]">{t.analyze.recentGames}</div>
               <div className="space-y-1.5 max-h-40 overflow-y-auto">
                 {recentGames.map((g) => (
                   <button
                     key={g.id}
+                    type="button"
                     onClick={() => {
                       setInitialFen(g.initialFen || STANDARD_FEN);
                       setMoves(g.moves || []);

@@ -1,5 +1,7 @@
 import React, { useEffect, useState } from 'react';
 import { stockfishClient } from '../lib/stockfishWorker';
+import { useApp } from '../lib/store';
+import { getPack } from '../lib/i18n';
 
 interface SplashScreenProps {
   onDone: () => void;
@@ -8,12 +10,13 @@ interface SplashScreenProps {
 const DURATION_MS = 5000;
 
 export const SplashScreen: React.FC<SplashScreenProps> = ({ onDone }) => {
+  const { settings } = useApp();
+  const t = getPack(settings.language);
   const [elapsedMs, setElapsedMs] = useState(0);
   const [canSkip, setCanSkip] = useState(false);
   const [fading, setFading] = useState(false);
 
   useEffect(() => {
-    // Pre-warm offline Stockfish 19 WASM during the 5-second splash
     stockfishClient.init().catch(() => {});
 
     const start = performance.now();
@@ -35,10 +38,10 @@ export const SplashScreen: React.FC<SplashScreenProps> = ({ onDone }) => {
   const sec = (elapsedMs / 1000).toFixed(1);
   const statusText =
     elapsedMs < 1600
-      ? 'Crafting board & pieces…'
+      ? t.splash.crafting
       : elapsedMs < 3600
-        ? 'Warming Stockfish 19 WASM…'
-        : 'Ready to play';
+        ? t.splash.warming
+        : t.splash.ready;
 
   return (
     <div
@@ -53,7 +56,6 @@ export const SplashScreen: React.FC<SplashScreenProps> = ({ onDone }) => {
       role="status"
       aria-label="Sah Chess loading splash screen"
     >
-      {/* Subtle Animated 8x8 Chessboard Grid Backdrop */}
       <div className="absolute inset-0 grid grid-cols-8 grid-rows-8 pointer-events-none opacity-60">
         {Array.from({ length: 64 }).map((_, idx) => {
           const r = Math.floor(idx / 8);
@@ -68,11 +70,10 @@ export const SplashScreen: React.FC<SplashScreenProps> = ({ onDone }) => {
         })}
       </div>
 
-      {/* Top Badge + Skip */}
       <div className="relative z-10 w-full max-w-sm flex items-center justify-between">
         <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-white/5 border border-white/10 text-[11px] font-semibold text-emerald-300">
           <span className="w-1.5 h-1.5 rounded-full bg-emerald-400 animate-pulse" />
-          OFFLINE STOCKFISH 19
+          {t.splash.offlineBadge}
         </div>
         {canSkip && (
           <button
@@ -82,12 +83,11 @@ export const SplashScreen: React.FC<SplashScreenProps> = ({ onDone }) => {
             }}
             className="px-3 py-1 rounded-full bg-white/10 hover:bg-white/20 text-xs font-semibold text-slate-200 cursor-pointer transition"
           >
-            Skip →
+            {t.splash.skip}
           </button>
         )}
       </div>
 
-      {/* Center Animated Chess Motif Emblem */}
       <div className="relative z-10 flex flex-col items-center text-center">
         <div className="relative w-40 h-40 flex items-center justify-center">
           <div className="absolute inset-2 rounded-full bg-emerald-500/25 blur-2xl sah-aura-pulse" />
@@ -118,15 +118,14 @@ export const SplashScreen: React.FC<SplashScreenProps> = ({ onDone }) => {
         <div className="mt-6 sah-fade-up">
           <div className="text-4xl sm:text-5xl font-black tracking-[0.24em] text-white">SAH</div>
           <div className="text-xs uppercase tracking-[0.3em] text-emerald-400 mt-2 font-semibold">
-            Master Every Move
+            {t.splash.tagline}
           </div>
         </div>
         <p className="text-xs text-slate-400 mt-3 max-w-xs leading-relaxed">
-          120+ openings from move 1 · Staunton &amp; Merida · 9-language Voice Control · Offline Stockfish 19
+          {t.splash.features}
         </p>
       </div>
 
-      {/* 5-Second Progress Bar */}
       <div className="relative z-10 w-full max-w-sm space-y-2">
         <div className="flex items-center justify-between text-[11px] font-mono text-slate-300">
           <span>{statusText}</span>

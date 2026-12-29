@@ -6,12 +6,15 @@ import { ChessBoard } from '../components/ChessBoard';
 import { TierBadge } from '../components/TierBadge';
 import { apiFetch } from '../lib/api';
 import { useApp } from '../lib/store';
+import { getPack } from '../lib/i18n';
 import { playChessSound } from '../lib/audio';
+import { formatMoveForSpeech, speakQueued, waitForSpeechIdle } from '../lib/voice';
 
 type PuzzleMode = 'rated' | 'daily' | 'rush3' | 'rush5' | 'survival' | 'storm' | 'streak' | 'battle';
 
 export const PuzzlesPage: React.FC = () => {
   const { user, settings, effectiveTier, openInAnalyze, setActiveTab } = useApp();
+  const t = getPack(settings.language);
   const [puzzles, setPuzzles] = useState<PuzzleItem[]>(BUNDLED_PUZZLES);
   const [mode, setMode] = useState<PuzzleMode>('rated');
   const [theme, setTheme] = useState('all');
@@ -30,7 +33,6 @@ export const PuzzlesPage: React.FC = () => {
   const [oppBattleScore, setOppBattleScore] = useState(0);
   const [lastDelta, setLastDelta] = useState<number | null>(null);
 
-  // Fetch puzzles from backend (falls back seamlessly to bundled offline pack)
   useEffect(() => {
     apiFetch<{ puzzles: PuzzleItem[] }>(`/api/puzzles${theme !== 'all' ? `?theme=${encodeURIComponent(theme)}` : ''}`)
       .then((res) => {
@@ -63,7 +65,6 @@ export const PuzzlesPage: React.FC = () => {
     if (currentPuzzle) loadPuzzle(currentPuzzle);
   }, [currentPuzzle, loadPuzzle]);
 
-  // Countdown timer for Rush/Storm/Battle
   useEffect(() => {
     if (!sessionActive || timeLeftSec === null) return;
     if (timeLeftSec <= 0) {
@@ -76,7 +77,7 @@ export const PuzzlesPage: React.FC = () => {
       return;
     }
     const id = setInterval(() => {
-      setTimeLeftSec((t) => (t !== null ? Math.max(0, t - 1) : null));
+      setTimeLeftSec((prev) => (prev !== null ? Math.max(0, prev - 1) : null));
       if (mode === 'battle' && Math.random() < 0.085) {
         setOppBattleScore((s) => s + 1);
       }
@@ -86,7 +87,7 @@ export const PuzzlesPage: React.FC = () => {
 
   const allThemes = useMemo(() => {
     const set = new Set<string>();
-    for (const p of BUNDLED_PUZZLES) for (const t of p.themes) set.add(t);
+    for (const p of BUNDLED_PUZZLES) for (const th of p.themes) set.add(th);
     return ['all', ...Array.from(set)];
   }, []);
 
@@ -137,6 +138,10 @@ export const PuzzlesPage: React.FC = () => {
     if (match) {
       setChess(c);
       playChessSound(c.isCheckmate() ? 'end' : 'move', settings.soundEnabled);
+      if (settings.spokenMovesEnabled) {
+        const spoken = formatMoveForSpeech(legal, settings.language, c.turn(), c.inCheck(), c.isCheckmate(), c.isDraw(), false);
+        void speakQueued(spoken, settings.language, true, settings.speechRate);
+      }
       const nextStep = stepIdx + 1;
       if (nextStep >= currentPuzzle.moves.length || c.isCheckmate()) {
         setFeedback('solved');
@@ -154,23 +159,30 @@ export const PuzzlesPage: React.FC = () => {
         }
       } else {
         setFeedback('correct');
-        // Play opponent reply move automatically
         const replyUci = currentPuzzle.moves[nextStep];
-        setTimeout(() => {
+        void (async () => {
+          if (settings.spokenMovesEnabled) {
+            await waitForSpeechIdle(settings.moveSpeechPauseMs);
+          } else {
+            await new Promise((r) => setTimeout(r, 320));
+          }
           const c2 = new Chess(c.fen());
-          c2.move({
+          const reply = c2.move({
             from: replyUci.slice(0, 2),
             to: replyUci.slice(2, 4),
             promotion: replyUci[4] || undefined,
           });
           setChess(c2);
           setStepIdx(nextStep + 1);
-        }, 320);
+          if (reply && settings.spokenMovesEnabled) {
+            const spokenReply = formatMoveForSpeech(reply, settings.language, c2.turn(), c2.inCheck(), c2.isCheckmate(), c2.isDraw(), true);
+            void speakQueued(spokenReply, settings.language, true, settings.speechRate);
+          }
+        })();
       }
       return true;
     }
 
-    // Incorrect move
     playChessSound('error', settings.soundEnabled);
     setFeedback('wrong');
     if (mode === 'streak') {
@@ -205,19 +217,19 @@ export const PuzzlesPage: React.FC = () => {
       {/* Mode Strip */}
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
-          <h1 className="text-2xl font-extrabold flex items-center gap-2"><Puzzle size={22} className="text-[var(--accent)]" /> Puzzles &amp; Tactics</h1>
-          <p className="text-xs text-[var(--fg-muted)]">Unlimited rated puzzles, Storm &amp; Streak free forever — plus Rush &amp; 1v1 Battle.</p>
+          <h1 className="text-2xl font-extrabold flex items-center gap-2"><Puzzle size={22} className="text-[var(--accent)]" /> {t.puzzles.title}</h1>
+          <p className="text-xs text-[var(--fg-muted)]">{t.puzzles.subtitle}</p>
         </div>
 
         <div className="flex flex-wrap gap-1.5 text-xs">
           {[
-            { id: 'rated', label: 'Rated', icon: Puzzle },
-            { id: 'daily', label: 'Daily', icon: Flame },
-            { id: 'storm', label: 'Storm', icon: Zap },
-            { id: 'streak', label: 'Streak', icon: Flame },
-            { id: 'rush3', label: 'Rush 3m', icon: Timer },
-            { id: 'survival', label: 'Survival', icon: Timer },
-            { id: 'battle', label: 'Battle 1v1', icon: Swords },
+            { id: 'rated', label: t.puzzles.rated, icon: Puzzle },
+            { id: 'daily', label: t.puzzles.daily, icon: Flame },
+            { id: 'storm', label: t.puzzles.storm, icon: Zap },
+            { id: 'streak', label: t.puzzles.streak, icon: Flame },
+            { id: 'rush3', label: t.puzzles.rush3, icon: Timer },
+            { id: 'survival', label: t.puzzles.survival, icon: Timer },
+            { id: 'battle', label: t.puzzles.battle, icon: Swords },
           ].map((m) => {
             const Icon = m.icon;
             return (
@@ -238,24 +250,8 @@ export const PuzzlesPage: React.FC = () => {
       </div>
 
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-5 items-start">
-        <div className="lg:col-span-7 max-w-[580px] mx-auto w-full space-y-2.5">
-          {/* Active Session HUD */}
-          {(sessionActive || timeLeftSec === 0 || strikes >= 3) && (
-            <div className="sah-card px-4 py-2.5 flex items-center justify-between text-xs font-semibold">
-              <span className="text-[var(--accent)] uppercase">{mode}</span>
-              <span className="font-mono-num text-base">Score: {score}</span>
-              {mode === 'battle' && <span className="font-mono-num text-[var(--gold)]">Opp: {oppBattleScore}</span>}
-              {timeLeftSec !== null && (
-                <span className="font-mono-num text-sm">
-                  {Math.floor(timeLeftSec / 60)}:{String(timeLeftSec % 60).padStart(2, '0')}
-                </span>
-              )}
-              {(mode === 'rush3' || mode === 'rush5' || mode === 'survival' || mode === 'battle') && (
-                <span className="text-[var(--danger)]">{'✕'.repeat(strikes)}{'○'.repeat(Math.max(0, 3 - strikes))}</span>
-              )}
-            </div>
-          )}
-
+        {/* Sticky non-jumping board column */}
+        <div className="lg:col-span-7 lg:sticky lg:top-0 max-w-[min(580px,calc(100vh-205px))] mx-auto w-full space-y-2.5">
           <ChessBoard
             fen={chess.fen()}
             orientation={orientation}
@@ -269,84 +265,97 @@ export const PuzzlesPage: React.FC = () => {
             showLegalMoves={settings.showLegalMoves}
             arrows={hintArrow}
           />
+          {(sessionActive || timeLeftSec === 0 || strikes >= 3) && (
+            <div className="sah-card px-4 py-2.5 flex items-center justify-between text-xs font-semibold">
+              <span className="text-[var(--accent)] uppercase">{mode}</span>
+              <span className="font-mono-num text-base">{t.common.score}: {score}</span>
+              {mode === 'battle' && <span className="font-mono-num text-[var(--gold)]">{t.puzzles.opp}: {oppBattleScore}</span>}
+              {timeLeftSec !== null && (
+                <span className="font-mono-num text-sm">
+                  {Math.floor(timeLeftSec / 60)}:{String(timeLeftSec % 60).padStart(2, '0')}
+                </span>
+              )}
+              {(mode === 'rush3' || mode === 'rush5' || mode === 'survival' || mode === 'battle') && (
+                <span className="text-[var(--danger)]">{'✕'.repeat(strikes)}{'○'.repeat(Math.max(0, 3 - strikes))}</span>
+              )}
+            </div>
+          )}
         </div>
 
         <div className="lg:col-span-5 space-y-4">
           <div className="sah-card p-5 space-y-4">
             <div className="flex items-start justify-between gap-2">
               <div>
-                <h2 className="font-bold text-lg">{currentPuzzle.title || 'Tactical Puzzle'}</h2>
+                <h2 className="font-bold text-lg">{currentPuzzle.title || t.puzzles.tacticalPuzzle}</h2>
                 <p className="text-xs text-[var(--fg-muted)]">
-                  {chess.turn() === 'w' ? 'White' : 'Black'} to move • Rating <span className="font-mono-num font-bold text-[var(--fg)]">{currentPuzzle.rating}</span>
+                  {chess.turn() === 'w' ? t.common.white : t.common.black} {t.play.toMove} • {t.common.rating} <span className="font-mono-num font-bold text-[var(--fg)]">{currentPuzzle.rating}</span>
                 </p>
               </div>
               {user && (
                 <div className="text-right text-xs">
-                  <div className="text-[var(--fg-muted)]">Your Puzzle</div>
+                  <div className="text-[var(--fg-muted)]">{t.puzzles.yourPuzzle}</div>
                   <div className="font-mono-num font-bold text-sm">{user.ratings.puzzle}</div>
                 </div>
               )}
             </div>
 
-            {/* Feedback Banner */}
             {feedback === 'solved' && (
               <div className="p-3 rounded-xl bg-emerald-500/15 border border-emerald-500/40 flex items-center justify-between text-xs">
                 <span className="font-bold text-emerald-400 flex items-center gap-1.5">
-                  <CheckCircle2 size={16} /> Solved! {lastDelta !== null ? `(${lastDelta >= 0 ? '+' : ''}${lastDelta})` : ''}
+                  <CheckCircle2 size={16} /> {t.puzzles.solved} {lastDelta !== null ? `(${lastDelta >= 0 ? '+' : ''}${lastDelta})` : ''}
                 </span>
-                <button onClick={nextPuzzle} className="sah-btn-primary px-3 py-1">Next</button>
+                <button onClick={nextPuzzle} className="sah-btn-primary px-3 py-1">{t.common.next}</button>
               </div>
             )}
             {feedback === 'wrong' && (
               <div className="p-3 rounded-xl bg-red-500/15 border border-red-500/40 flex items-center justify-between text-xs">
                 <span className="font-bold text-red-400 flex items-center gap-1.5">
-                  <XCircle size={16} /> Not the best move — try again!
+                  <XCircle size={16} /> {t.puzzles.notBestMove}
                 </span>
-                <button onClick={() => setFeedback('idle')} className="sah-btn-ghost px-3 py-1">Retry</button>
+                <button onClick={() => setFeedback('idle')} className="sah-btn-ghost px-3 py-1">{t.common.retry}</button>
               </div>
             )}
 
             <div className="flex flex-wrap gap-1.5">
-              {currentPuzzle.themes.map((t) => (
-                <span key={t} className="px-2 py-0.5 rounded-full bg-[var(--bg-elev)] border border-[var(--border)] text-[11px] text-[var(--fg-muted)]">
-                  #{t}
+              {currentPuzzle.themes.map((th) => (
+                <span key={th} className="px-2 py-0.5 rounded-full bg-[var(--bg-elev)] border border-[var(--border)] text-[11px] text-[var(--fg-muted)]">
+                  #{th}
                 </span>
               ))}
             </div>
 
             <div className="grid grid-cols-2 gap-2 text-xs">
               <button onClick={() => setShowHint(true)} className="sah-btn-ghost py-2 flex items-center justify-center gap-1.5">
-                <Lightbulb size={14} className="text-[var(--gold)]" /> Hint
+                <Lightbulb size={14} className="text-[var(--gold)]" /> {t.common.hint}
               </button>
               <button onClick={() => setOrientation((o) => (o === 'w' ? 'b' : 'w'))} className="sah-btn-ghost py-2 flex items-center justify-center gap-1.5">
-                <RotateCw size={14} /> Flip
+                <RotateCw size={14} /> {t.common.flip}
               </button>
               <button onClick={nextPuzzle} className="sah-btn-primary py-2">
-                Next Puzzle
+                {t.puzzles.nextPuzzle}
               </button>
               <button
                 onClick={() => openInAnalyze({ initialFen: currentPuzzle.fen, moves: [] })}
                 className="sah-btn-ghost py-2"
               >
-                Analyze
+                {t.puzzles.analyze}
               </button>
             </div>
 
-            {/* Theme Filter */}
             <div className="pt-3 border-t border-[var(--border-subtle)] space-y-2">
-              <div className="text-xs font-bold uppercase tracking-wider text-[var(--fg-muted)]">Filter by Theme</div>
+              <div className="text-xs font-bold uppercase tracking-wider text-[var(--fg-muted)]">{t.puzzles.filterByTheme}</div>
               <div className="flex flex-wrap gap-1.5">
-                {allThemes.slice(0, 12).map((t) => (
+                {allThemes.slice(0, 12).map((th) => (
                   <button
-                    key={t}
-                    onClick={() => setTheme(t)}
+                    key={th}
+                    onClick={() => setTheme(th)}
                     className={`px-2.5 py-1 rounded-lg border text-[11px] capitalize cursor-pointer ${
-                      theme === t
+                      theme === th
                         ? 'bg-[var(--accent)] text-[var(--accent-fg)] border-[var(--accent)]'
                         : 'bg-[var(--bg-elev)] border-[var(--border)] text-[var(--fg-muted)]'
                     }`}
                   >
-                    {t}
+                    {th === 'all' ? t.common.all : th}
                   </button>
                 ))}
               </div>
@@ -356,11 +365,11 @@ export const PuzzlesPage: React.FC = () => {
           {!rushUnlimited && (
             <div className="sah-card p-4 flex items-center justify-between gap-3 text-xs">
               <div className="space-y-0.5">
-                <div className="font-bold flex items-center gap-2">Rush &amp; Battle Limits <TierBadge tier="plus" /></div>
-                <p className="text-[var(--fg-muted)]">Rated, Daily, Storm &amp; Streak are unlimited on Free. Plus unlocks unlimited Rush &amp; Battle.</p>
+                <div className="font-bold flex items-center gap-2">{t.puzzles.rushLimitsTitle} <TierBadge tier="plus" /></div>
+                <p className="text-[var(--fg-muted)]">{t.puzzles.rushLimitsDesc}</p>
               </div>
               <button onClick={() => setActiveTab('settings')} className="sah-btn-ghost px-3 py-1.5 shrink-0">
-                Switch Tier
+                {t.puzzles.switchTier}
               </button>
             </div>
           )}
