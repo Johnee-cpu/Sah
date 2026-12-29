@@ -1,0 +1,237 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+// SQLite for instant local dev. To deploy on PostgreSQL, change provider = "postgresql"
+// and point DATABASE_URL to your Postgres connection string.
+datasource db {
+  provider = "sqlite"
+  url      = env("DATABASE_URL")
+}
+
+model User {
+  id           String   @id @default(cuid())
+  username     String   @unique
+  displayName  String
+  email        String?  @unique
+  passwordHash String?
+  isGuest      Boolean  @default(false)
+  tier         String   @default("free") // free | plus | pro
+  country      String   @default("UN")
+  title        String?
+  bio          String?
+  avatarColor  String   @default("#10b981")
+
+  // Glicko-2 ratings
+  ratingUltraBullet Int @default(1500)
+  ratingBullet      Int @default(1500)
+  ratingBlitz       Int @default(1500)
+  ratingRapid       Int @default(1500)
+  ratingClassical   Int @default(1500)
+  ratingDaily       Int @default(1500)
+  ratingPuzzle      Int @default(1200)
+
+  rdBullet     Int   @default(250)
+  rdBlitz      Int   @default(250)
+  rdRapid      Int   @default(250)
+  rdClassical  Int   @default(250)
+  rdDaily      Int   @default(250)
+  volDefault   Float @default(0.06)
+
+  streakDays   Int      @default(0)
+  oauthProvider String?
+  oauthId       String?
+  createdAt    DateTime @default(now())
+  updatedAt    DateTime @updatedAt
+
+  gamesAsWhite Game[] @relation("WhiteGames")
+  gamesAsBlack Game[] @relation("BlackGames")
+  studies      Study[]
+  memberships  ClubMember[]
+  puzzleStats  PuzzleAttempt[]
+  tournamentEntries TournamentEntry[]
+  friendsSent  Friendship[] @relation("FriendsSent")
+  friendsRecv  Friendship[] @relation("FriendsRecv")
+  dailyUsage   DailyUsage[]
+}
+
+model DailyUsage {
+  id           String @id @default(cuid())
+  userId       String
+  dateKey      String // YYYY-MM-DD
+  gameReviews  Int    @default(0)
+  puzzleRush   Int    @default(0)
+  puzzleBattle Int    @default(0)
+  user         User   @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([userId, dateKey])
+}
+
+model Friendship {
+  id        String   @id @default(cuid())
+  fromId    String
+  toId      String
+  status    String   @default("accepted") // pending | accepted
+  createdAt DateTime @default(now())
+  from      User     @relation("FriendsSent", fields: [fromId], references: [id], onDelete: Cascade)
+  to        User     @relation("FriendsRecv", fields: [toId], references: [id], onDelete: Cascade)
+
+  @@unique([fromId, toId])
+}
+
+model Game {
+  id           String   @id @default(cuid())
+  whiteId      String?
+  blackId      String?
+  whiteName    String
+  blackName    String
+  whiteRating  Int      @default(1500)
+  blackRating  Int      @default(1500)
+  whiteDelta   Int?
+  blackDelta   Int?
+  variant      String   @default("standard")
+  timeClass    String   @default("blitz")
+  timeControl  String   @default("3+2")
+  initialFen   String
+  pgn          String   @default("")
+  movesJson    String   @default("[]")
+  moveTimesJson String  @default("[]")
+  result       String   @default("*") // 1-0 | 0-1 | 1/2-1/2 | *
+  termination  String?
+  rated        Boolean  @default(true)
+  isDaily      Boolean  @default(false)
+  status       String   @default("finished") // active | finished | aborted
+  whiteClockMs Int      @default(180000)
+  blackClockMs Int      @default(180000)
+  turn         String   @default("w")
+  challengeCode String? @unique
+  tournamentId String?
+  createdAt    DateTime @default(now())
+  updatedAt    DateTime @updatedAt
+
+  white User? @relation("WhiteGames", fields: [whiteId], references: [id], onDelete: SetNull)
+  black User? @relation("BlackGames", fields: [blackId], references: [id], onDelete: SetNull)
+}
+
+model Puzzle {
+  id         String @id
+  title      String @default("Tactical Puzzle")
+  fen        String
+  movesJson  String // JSON string[] of UCI moves
+  rating     Int    @default(1200)
+  themesJson String // JSON string[]
+  source     String @default("sah-curated")
+  isDaily    Boolean @default(false)
+  dailyDate  String?
+  attempts   PuzzleAttempt[]
+}
+
+model PuzzleAttempt {
+  id          String   @id @default(cuid())
+  userId      String
+  puzzleId    String
+  solved      Boolean
+  ratingDelta Int      @default(0)
+  createdAt   DateTime @default(now())
+  user        User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  puzzle      Puzzle   @relation(fields: [puzzleId], references: [id], onDelete: Cascade)
+}
+
+model PuzzleHighScore {
+  id        String   @id @default(cuid())
+  userId    String
+  mode      String   // rush3 | rush5 | survival | storm | streak
+  score     Int
+  createdAt DateTime @default(now())
+}
+
+model Study {
+  id          String   @id @default(cuid())
+  title       String
+  description String   @default("")
+  ownerId     String
+  ownerName   String
+  isPublic    Boolean  @default(true)
+  tagsJson    String   @default("[]")
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  owner    User           @relation(fields: [ownerId], references: [id], onDelete: Cascade)
+  chapters StudyChapter[]
+}
+
+model StudyChapter {
+  id      String @id @default(cuid())
+  studyId String
+  title   String
+  fen     String
+  pgn     String @default("")
+  notes   String @default("")
+  order   Int    @default(0)
+
+  study Study @relation(fields: [studyId], references: [id], onDelete: Cascade)
+}
+
+model Club {
+  id             String   @id @default(cuid())
+  name           String   @unique
+  slug           String   @unique
+  description    String   @default("")
+  ownerId        String
+  voteChessFen   String?
+  voteChessMoves String?
+  voteCountsJson String?  // JSON map { moveSan: count }
+  announcementsJson String @default("[]")
+  createdAt      DateTime @default(now())
+
+  members ClubMember[]
+}
+
+model ClubMember {
+  id       String   @id @default(cuid())
+  clubId   String
+  userId   String
+  role     String   @default("member") // owner | admin | member
+  joinedAt DateTime @default(now())
+
+  club Club @relation(fields: [clubId], references: [id], onDelete: Cascade)
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([clubId, userId])
+}
+
+model Tournament {
+  id           String   @id @default(cuid())
+  name         String
+  format       String   @default("arena") // arena | swiss | daily
+  variant      String   @default("standard")
+  timeClass    String   @default("blitz")
+  timeControl  String   @default("3+2")
+  status       String   @default("live") // upcoming | live | finished
+  roundsTotal  Int      @default(5)
+  currentRound Int      @default(1)
+  startsAt     DateTime @default(now())
+  endsAt       DateTime?
+  clubId       String?
+  createdAt    DateTime @default(now())
+
+  entries TournamentEntry[]
+}
+
+model TournamentEntry {
+  id           String @id @default(cuid())
+  tournamentId String
+  userId       String
+  username     String
+  rating       Int    @default(1500)
+  score        Float  @default(0)
+  wins         Int    @default(0)
+  losses       Int    @default(0)
+  draws        Int    @default(0)
+  streak       Int    @default(0)
+
+  tournament Tournament @relation(fields: [tournamentId], references: [id], onDelete: Cascade)
+  user       User       @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([tournamentId, userId])
+}
