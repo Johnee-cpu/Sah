@@ -1,0 +1,167 @@
+{
+  "entities": {
+    "User": {
+      "title": "Public User Profile",
+      "description": "PII-free chess player profile and Glicko-2 ratings.",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string", "maxLength": 128 },
+        "username": { "type": "string", "maxLength": 40 },
+        "displayName": { "type": "string", "maxLength": 60 },
+        "photoURL": { "type": "string", "maxLength": 2048 },
+        "tier": { "type": "string", "enum": ["free", "plus", "pro"] },
+        "country": { "type": "string", "maxLength": 8 },
+        "title": { "type": "string", "maxLength": 12 },
+        "bio": { "type": "string", "maxLength": 400 },
+        "avatarColor": { "type": "string", "maxLength": 20 },
+        "ratings": { "type": "object" },
+        "streakDays": { "type": "number" },
+        "createdAt": { "type": "string", "maxLength": 40 },
+        "updatedAt": { "type": "string", "maxLength": 40 }
+      },
+      "required": ["uid", "username", "displayName", "tier"]
+    },
+    "UserPrivate": {
+      "title": "Private User PII",
+      "description": "Private email address accessible only to the account owner.",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string", "maxLength": 128 },
+        "email": { "type": "string", "maxLength": 320 },
+        "createdAt": { "type": "string", "maxLength": 40 }
+      },
+      "required": ["uid", "email"]
+    },
+    "Game": {
+      "title": "Chess Game",
+      "description": "Completed or active chess game record managed by the server.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 100 },
+        "whiteId": { "type": "string", "maxLength": 128 },
+        "blackId": { "type": "string", "maxLength": 128 },
+        "whiteName": { "type": "string", "maxLength": 60 },
+        "blackName": { "type": "string", "maxLength": 60 },
+        "isPublic": { "type": "boolean" },
+        "variant": { "type": "string", "maxLength": 24 },
+        "timeClass": { "type": "string", "maxLength": 24 },
+        "result": { "type": "string", "maxLength": 10 },
+        "pgn": { "type": "string", "maxLength": 20000 },
+        "moves": { "type": "array" },
+        "status": { "type": "string", "maxLength": 20 },
+        "updatedAt": { "type": "string", "maxLength": 40 }
+      },
+      "required": ["id", "whiteName", "blackName", "isPublic", "status"]
+    },
+    "Puzzle": {
+      "title": "Tactical Puzzle",
+      "description": "Server-seeded curated chess puzzle.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 64 },
+        "title": { "type": "string", "maxLength": 100 },
+        "fen": { "type": "string", "maxLength": 120 },
+        "moves": { "type": "array" },
+        "rating": { "type": "number" },
+        "themes": { "type": "array" },
+        "isDaily": { "type": "boolean" }
+      },
+      "required": ["id", "fen", "moves", "rating"]
+    },
+    "PuzzleAttempt": {
+      "title": "Puzzle Attempt",
+      "description": "Per-user puzzle attempt or high score record.",
+      "type": "object",
+      "properties": {
+        "ownerId": { "type": "string", "maxLength": 128 },
+        "puzzleId": { "type": "string", "maxLength": 80 },
+        "solved": { "type": "boolean" },
+        "ratingDelta": { "type": "number" },
+        "createdAt": { "type": "string", "maxLength": 40 }
+      },
+      "required": ["ownerId", "puzzleId", "solved"]
+    },
+    "Study": {
+      "title": "Chess Study",
+      "description": "User-created repertoire study with chapters.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 100 },
+        "title": { "type": "string", "maxLength": 120 },
+        "description": { "type": "string", "maxLength": 600 },
+        "ownerId": { "type": "string", "maxLength": 128 },
+        "ownerName": { "type": "string", "maxLength": 60 },
+        "isPublic": { "type": "boolean" },
+        "tags": { "type": "array" },
+        "chapters": { "type": "array" },
+        "createdAt": { "type": "string", "maxLength": 40 },
+        "updatedAt": { "type": "string", "maxLength": 40 }
+      },
+      "required": ["title", "ownerId", "isPublic", "chapters"]
+    },
+    "Club": {
+      "title": "Club",
+      "description": "Community club with Vote Chess.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 100 },
+        "name": { "type": "string", "maxLength": 60 },
+        "ownerId": { "type": "string", "maxLength": 128 },
+        "memberIds": { "type": "array" },
+        "memberCount": { "type": "number" },
+        "voteCounts": { "type": "object" }
+      },
+      "required": ["name", "ownerId"]
+    },
+    "Tournament": {
+      "title": "Tournament",
+      "description": "Arena or Swiss chess tournament.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 100 },
+        "name": { "type": "string", "maxLength": 100 },
+        "format": { "type": "string", "maxLength": 20 },
+        "status": { "type": "string", "maxLength": 20 },
+        "participantIds": { "type": "array" },
+        "standings": { "type": "array" }
+      },
+      "required": ["name", "format", "status"]
+    },
+    "Friendship": {
+      "title": "Friendship",
+      "description": "Directional friendship link between users.",
+      "type": "object",
+      "properties": {
+        "fromId": { "type": "string", "maxLength": 128 },
+        "toId": { "type": "string", "maxLength": 128 },
+        "status": { "type": "string", "maxLength": 20 }
+      },
+      "required": ["fromId", "toId", "status"]
+    },
+    "DailyUsage": {
+      "title": "Daily Tier Quota Usage",
+      "description": "Server-managed daily feature counters.",
+      "type": "object",
+      "properties": {
+        "ownerId": { "type": "string", "maxLength": 128 },
+        "dateKey": { "type": "string", "maxLength": 16 },
+        "gameReviews": { "type": "number" },
+        "puzzleRush": { "type": "number" },
+        "puzzleBattle": { "type": "number" }
+      },
+      "required": ["ownerId", "dateKey"]
+    }
+  },
+  "firestore": {
+    "/users/{userId}": { "schema": "User", "description": "PII-free player profiles" },
+    "/users_private/{userId}": { "schema": "UserPrivate", "description": "Owner-only private email" },
+    "/games/{gameId}": { "schema": "Game", "description": "Server-managed chess games" },
+    "/puzzles/{puzzleId}": { "schema": "Puzzle", "description": "Server-seeded puzzles" },
+    "/puzzleAttempts/{attemptId}": { "schema": "PuzzleAttempt", "description": "Per-user puzzle attempts" },
+    "/studies/{studyId}": { "schema": "Study", "description": "Public and private user studies" },
+    "/clubs/{clubId}": { "schema": "Club", "description": "Community clubs and vote chess" },
+    "/tournaments/{tournamentId}": { "schema": "Tournament", "description": "Arena and Swiss tournaments" },
+    "/friendships/{friendshipId}": { "schema": "Friendship", "description": "User friend links" },
+    "/dailyUsage/{usageId}": { "schema": "DailyUsage", "description": "Server-managed quota usage" }
+  }
+}

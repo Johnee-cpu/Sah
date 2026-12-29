@@ -1,79 +1,53 @@
 import React, { useState } from 'react';
-import { X, LogIn, UserPlus, Sparkles } from 'lucide-react';
-import { apiFetch } from '../lib/api';
+import { X, LogIn, ExternalLink } from 'lucide-react';
+import { signInWithGoogle } from '../lib/firebase';
 import { useApp } from '../lib/store';
-import type { UserPublic } from '@sah/shared';
 
 export const AuthModal: React.FC = () => {
-  const { showAuthModal, setShowAuthModal, setUser, refreshUser } = useApp();
-  const [mode, setMode] = useState<'login' | 'register'>('login');
-  const [identifier, setIdentifier] = useState('');
-  const [username, setUsername] = useState('');
-  const [email, setEmail] = useState('');
-  const [password, setPassword] = useState('');
+  const { showAuthModal, setShowAuthModal, refreshUser } = useApp();
   const [error, setError] = useState('');
-  const [notice, setNotice] = useState('');
   const [busy, setBusy] = useState(false);
+  const [showStandaloneLink, setShowStandaloneLink] = useState(
+    () => typeof window !== 'undefined' && window.self !== window.top
+  );
 
   if (!showAuthModal) return null;
 
-  const submit = async (e: React.FormEvent) => {
-    e.preventDefault();
+  const standaloneUrl = new URL(window.location.href);
+  if (standaloneUrl.hostname === '127.0.0.1') {
+    standaloneUrl.hostname = 'localhost';
+  }
+
+  const handleGoogleSignIn = async () => {
     setError('');
-    setNotice('');
     setBusy(true);
     try {
-      if (mode === 'login') {
-        const res = await apiFetch<{ user: UserPublic }>('/api/auth/login', {
-          method: 'POST',
-          body: JSON.stringify({ identifier, password }),
-        });
-        setUser(res.user);
-      } else {
-        const res = await apiFetch<{ user: UserPublic }>('/api/auth/register', {
-          method: 'POST',
-          body: JSON.stringify({ username, email, password }),
-        });
-        setUser(res.user);
+      const fbUser = await signInWithGoogle();
+      if (fbUser) {
+        await refreshUser();
+        setShowAuthModal(false);
       }
-      await refreshUser();
-      setShowAuthModal(false);
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Authentication failed');
+      const code = (err as { code?: string })?.code || '';
+      if (
+        code === 'auth/popup-blocked' ||
+        code === 'auth/popup-closed-by-user' ||
+        code === 'auth/cancelled-popup-request' ||
+        code === 'auth/unauthorized-domain'
+      ) {
+        setShowStandaloneLink(true);
+        setError('Sign-in popup could not complete inside this frame. Open in a full browser window to sign in.');
+      } else {
+        setError(err instanceof Error ? err.message : 'Sign-in failed');
+      }
     } finally {
       setBusy(false);
-    }
-  };
-
-  const playAsGuest = async () => {
-    setBusy(true);
-    setError('');
-    try {
-      const res = await apiFetch<{ user: UserPublic }>('/api/auth/guest', { method: 'POST' });
-      setUser(res.user);
-      await refreshUser();
-      setShowAuthModal(false);
-    } catch (err) {
-      setError(err instanceof Error ? err.message : 'Could not create guest session');
-    } finally {
-      setBusy(false);
-    }
-  };
-
-  const tryOAuth = async (provider: 'google' | 'lichess') => {
-    setError('');
-    try {
-      const res = await fetch(`/api/auth/oauth/${provider}`);
-      const data = (await res.json()) as { message?: string };
-      setNotice(data.message || 'OAuth stub reached.');
-    } catch {
-      setNotice('OAuth endpoint unavailable offline.');
     }
   };
 
   return (
     <div className="fixed inset-0 z-50 bg-black/65 backdrop-blur-xs flex items-center justify-center p-4">
-      <div className="sah-card w-full max-w-md p-6 relative space-y-4">
+      <div className="sah-card w-full max-w-md p-6 relative space-y-5">
         <button
           onClick={() => setShowAuthModal(false)}
           className="absolute top-4 right-4 p-1.5 rounded-lg text-[var(--fg-muted)] hover:bg-[var(--card-hover)] cursor-pointer"
@@ -82,108 +56,41 @@ export const AuthModal: React.FC = () => {
           <X size={18} />
         </button>
 
-        <div className="space-y-1">
-          <h2 className="text-xl font-bold">{mode === 'login' ? 'Sign in to Sah' : 'Create your Sah account'}</h2>
+        <div className="space-y-1.5">
+          <div className="w-10 h-10 rounded-xl bg-[var(--accent)] text-[var(--accent-fg)] flex items-center justify-center font-extrabold text-xl">
+            ♞
+          </div>
+          <h2 className="text-xl font-bold pt-1">Sign in to Sah</h2>
           <p className="text-xs text-[var(--fg-muted)]">
-            Sync ratings, games, studies, clubs, and daily streaks — or jump in immediately as a guest.
+            Save your games, track ratings, create studies, join clubs &amp; tournaments, and sync across devices.
           </p>
         </div>
 
-        <div className="grid grid-cols-2 gap-1 p-1 rounded-xl bg-[var(--bg)] border border-[var(--border)] text-xs font-semibold">
-          <button
-            onClick={() => { setMode('login'); setError(''); }}
-            className={`py-2 rounded-lg cursor-pointer transition ${
-              mode === 'login' ? 'bg-[var(--accent)] text-[var(--accent-fg)]' : 'text-[var(--fg-muted)]'
-            }`}
+        <button
+          onClick={handleGoogleSignIn}
+          disabled={busy}
+          className="sah-btn-primary w-full py-3 text-sm flex items-center justify-center gap-2"
+        >
+          <LogIn size={16} />
+          {busy ? 'Opening Google Sign-In…' : 'Sign in with Google'}
+        </button>
+
+        {error && <div className="text-xs text-[var(--danger)] font-medium">{error}</div>}
+
+        {showStandaloneLink && (
+          <a
+            href={standaloneUrl.toString()}
+            target="_blank"
+            rel="noopener noreferrer"
+            className="sah-btn-ghost w-full py-2.5 text-xs flex items-center justify-center gap-1.5"
           >
-            Sign In
-          </button>
-          <button
-            onClick={() => { setMode('register'); setError(''); }}
-            className={`py-2 rounded-lg cursor-pointer transition ${
-              mode === 'register' ? 'bg-[var(--accent)] text-[var(--accent-fg)]' : 'text-[var(--fg-muted)]'
-            }`}
-          >
-            Register
-          </button>
-        </div>
+            Open in Browser to Sign In <ExternalLink size={13} />
+          </a>
+        )}
 
-        <form onSubmit={submit} className="space-y-3 text-sm">
-          {mode === 'login' ? (
-            <input
-              type="text"
-              required
-              placeholder="Email or username"
-              value={identifier}
-              onChange={(e) => setIdentifier(e.target.value)}
-              className="sah-input w-full px-3.5 py-2.5"
-            />
-          ) : (
-            <>
-              <input
-                type="text"
-                required
-                placeholder="Username (letters, numbers, _)"
-                value={username}
-                onChange={(e) => setUsername(e.target.value)}
-                className="sah-input w-full px-3.5 py-2.5"
-              />
-              <input
-                type="email"
-                required
-                placeholder="Email address"
-                value={email}
-                onChange={(e) => setEmail(e.target.value)}
-                className="sah-input w-full px-3.5 py-2.5"
-              />
-            </>
-          )}
-          <input
-            type="password"
-            required
-            placeholder="Password (6+ characters)"
-            value={password}
-            onChange={(e) => setPassword(e.target.value)}
-            className="sah-input w-full px-3.5 py-2.5"
-          />
-
-          {error && <div className="text-xs text-[var(--danger)] font-medium">{error}</div>}
-          {notice && <div className="text-xs text-[var(--gold)]">{notice}</div>}
-
-          <button type="submit" disabled={busy} className="sah-btn-primary w-full py-2.5 flex items-center justify-center gap-2">
-            {mode === 'login' ? <LogIn size={16} /> : <UserPlus size={16} />}
-            {mode === 'login' ? 'Sign In' : 'Create Account'}
-          </button>
-        </form>
-
-        <div className="flex flex-wrap gap-2 text-xs">
-          <button
-            onClick={playAsGuest}
-            disabled={busy}
-            className="sah-btn-ghost flex-1 py-2 flex items-center justify-center gap-1.5"
-          >
-            <Sparkles size={14} className="text-[var(--gold)]" /> Play as Guest
-          </button>
-          <button
-            onClick={() => {
-              setMode('login');
-              setIdentifier('elena@sah.chess');
-              setPassword('password123');
-            }}
-            className="sah-btn-ghost flex-1 py-2 text-[var(--fg-muted)]"
-          >
-            Fill Demo (Pro)
-          </button>
-        </div>
-
-        <div className="pt-2 border-t border-[var(--border-subtle)] grid grid-cols-2 gap-2 text-xs">
-          <button onClick={() => tryOAuth('google')} className="sah-btn-ghost py-2">
-            Google OAuth (stub)
-          </button>
-          <button onClick={() => tryOAuth('lichess')} className="sah-btn-ghost py-2">
-            Lichess OAuth (stub)
-          </button>
-        </div>
+        <p className="text-[11px] text-[var(--fg-muted)] text-center">
+          You can play offline against bots, solve puzzles, and analyze games without signing in.
+        </p>
       </div>
     </div>
   );

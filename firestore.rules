@@ -1,0 +1,108 @@
+rules_version = '2';
+
+// Assumed Data Model:
+//   users/{userId} -> Player profile (uid, username, displayName, photoURL, tier, country, title, bio, avatarColor, ratings, streakDays, createdAt, updatedAt)
+//   users_private/{userId} -> Private PII (uid, email, createdAt)
+//   games/{gameId} -> Server-authoritative chess game records (isPublic, whiteId, blackId, moves, result, ...)
+//   puzzles/{puzzleId} -> Server-seeded curated chess puzzles
+//   puzzleAttempts/{attemptId} -> Per-user puzzle attempts & highscores (ownerId, puzzleId, solved, ratingDelta)
+//   studies/{studyId} -> Chess studies with chapters (ownerId, isPublic, title, description, tags, chapters)
+//   clubs/{clubId} -> Server-managed clubs & vote chess (contains memberIds roster)
+//   tournaments/{tournamentId} -> Server-managed Arena & Swiss tournaments (contains participantIds roster)
+//   friendships/{friendshipId} -> Server-managed friend relationships (fromId, toId)
+//   dailyUsage/{usageId} -> Server-managed daily quota counters (ownerId, dateKey)
+//
+// Access Matrix:
+//   All reads/writes for leaderboards, clubs, tournaments, studies, ratings, clocks, votes, tiers, and PII are mediated
+//   exclusively by the Express backend via firebase-admin (after verifyIdToken signature verification). Direct browser
+//   client writes are denied across all collections so server invariants, timestamps, schemas, and rosters cannot be forged.
+//   - users/{userId}: get: owner only; list/write: denied (public leaderboards served via API without tier/streakDays)
+//   - users_private/{userId}: get: owner only; list/write: denied
+//   - games/{gameId}: get: authenticated where isPublic == true || participant; list/write: denied (public feeds via API)
+//   - puzzles/{puzzleId}: get/list: authenticated; write: denied
+//   - puzzleAttempts/{attemptId}: get/list: authenticated owner (resource.data.ownerId == request.auth.uid); write: denied
+//   - studies/{studyId}: get/list: authenticated where isPublic == true || owner; write: denied (strict Zod-validated server API)
+//   - clubs/{clubId}: read/write: denied (served via API without exposing memberIds UID arrays)
+//   - tournaments/{tournamentId}: read/write: denied (served via API without exposing participantIds UID arrays)
+//   - friendships/{friendshipId}: get/list: authenticated participant (fromId/toId); write: denied
+//   - dailyUsage/{usageId}: get/list: authenticated owner (ownerId); write: denied
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+    function isAuthenticated() {
+      return request.auth != null;
+    }
+
+    function isOwner(userId) {
+      return isAuthenticated() && request.auth.uid == userId;
+    }
+
+    // Player profile (owner-only direct read; public leaderboards/discovery stripped & served by backend API)
+    match /users/{userId} {
+      allow get: if isOwner(userId);
+      allow list, create, update, delete: if false;
+    }
+
+    // Private email PII (owner read only, server write only)
+    match /users_private/{userId} {
+      allow get: if isOwner(userId);
+      allow list, create, update, delete: if false;
+    }
+
+    // Chess games (server-authoritative; null-safe participant or public read)
+    match /games/{gameId} {
+      allow get: if isAuthenticated()
+        && (resource.data.get('isPublic', false) == true
+          || resource.data.get('whiteId', '') == request.auth.uid
+          || resource.data.get('blackId', '') == request.auth.uid);
+      allow list, create, update, delete: if false;
+    }
+
+    // Curated tactical puzzles catalog
+    match /puzzles/{puzzleId} {
+      allow get, list: if isAuthenticated();
+      allow create, update, delete: if false;
+    }
+
+    // User puzzle attempts & highscores (owner read only, server write only)
+    match /puzzleAttempts/{attemptId} {
+      allow get, list: if isAuthenticated() && resource.data.ownerId == request.auth.uid;
+      allow create, update, delete: if false;
+    }
+
+    // Studies (public or owner readable; all writes validated server-side to prevent schema/timestamp poisoning)
+    match /studies/{studyId} {
+      allow get, list: if isAuthenticated()
+        && (resource.data.isPublic == true || resource.data.ownerId == request.auth.uid);
+      allow create, update, delete: if false;
+    }
+
+    // Clubs & Vote Chess (server-only so memberIds UID rosters stay private)
+    match /clubs/{clubId} {
+      allow read, write: if false;
+    }
+
+    // Tournaments (server-only so participantIds UID rosters stay private)
+    match /tournaments/{tournamentId} {
+      allow read, write: if false;
+    }
+
+    // Friendships (participant read only, server write only)
+    match /friendships/{friendshipId} {
+      allow get, list: if isAuthenticated()
+        && (resource.data.fromId == request.auth.uid || resource.data.toId == request.auth.uid);
+      allow create, update, delete: if false;
+    }
+
+    // Daily quota usage (owner read only, server write only)
+    match /dailyUsage/{usageId} {
+      allow get, list: if isAuthenticated() && resource.data.ownerId == request.auth.uid;
+      allow create, update, delete: if false;
+    }
+
+    // Default deny everything else
+    match /{document=**} {
+      allow read, write: if false;
+    }
+  }
+}

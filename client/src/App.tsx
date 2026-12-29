@@ -21,7 +21,7 @@ import { AnalyzePage } from './pages/AnalyzePage';
 import { WatchPage } from './pages/WatchPage';
 import { CommunityPage } from './pages/CommunityPage';
 import { SettingsPage } from './pages/SettingsPage';
-import { apiFetch } from './lib/api';
+import { signOutFirebase } from './lib/firebase';
 
 const PRIMARY_NAV: Array<{ id: TabId; label: string; icon: LucideIcon }> = [
   { id: 'play', label: 'Play', icon: Swords },
@@ -50,7 +50,7 @@ const AppShell: React.FC = () => {
 
   const logout = async () => {
     try {
-      await apiFetch('/api/auth/logout', { method: 'POST' });
+      await signOutFirebase();
     } catch {
       // ignore
     }
@@ -151,7 +151,7 @@ const AppShell: React.FC = () => {
           ) : (
             <div className="space-y-2">
               <button onClick={() => setShowAuthModal(true)} className="sah-btn-primary w-full py-2.5 text-sm">
-                Sign In / Guest
+                Sign in with Google
               </button>
               <div className="flex items-center justify-between px-1 text-[11px] text-[var(--fg-muted)]">
                 <span>Active tier</span>

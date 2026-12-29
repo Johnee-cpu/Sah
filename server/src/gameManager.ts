@@ -1,6 +1,6 @@
 import { Chess } from 'chess.js';
 import crypto from 'node:crypto';
-import { prisma } from './prisma.js';
+import { db } from './firebaseAdmin.js';
 import {
   getInitialFenForVariant,
   updateGlicko2,
@@ -31,7 +31,7 @@ export interface ActiveRoom {
   whiteClockMs: number;
   blackClockMs: number;
   lastMoveAt: number;
-  moves: string[]; // SAN
+  moves: string[];
   moveTimesMs: number[];
   status: 'active' | 'finished' | 'aborted';
   result: '1-0' | '0-1' | '1/2-1/2' | '*';
@@ -55,17 +55,6 @@ export interface QueueEntry {
   variant: VariantId;
   rated: boolean;
   joinedAt: number;
-}
-
-function getRatingField(timeClass: TimeClass) {
-  switch (timeClass) {
-    case 'ultrabullet': return 'ratingUltraBullet';
-    case 'bullet': return 'ratingBullet';
-    case 'blitz': return 'ratingBlitz';
-    case 'rapid': return 'ratingRapid';
-    case 'classical': return 'ratingClassical';
-    case 'daily': return 'ratingDaily';
-  }
 }
 
 export class GameManager {
@@ -266,86 +255,64 @@ export class GameManager {
   async persistFinishedGame(room: ActiveRoom): Promise<{ whiteDelta: number; blackDelta: number }> {
     let whiteDelta = 0;
     let blackDelta = 0;
+    const now = new Date().toISOString();
 
     try {
       if (room.rated && room.whiteId && room.blackId && room.result !== '*') {
-        const whiteUser = await prisma.user.findUnique({ where: { id: room.whiteId } });
-        const blackUser = await prisma.user.findUnique({ where: { id: room.blackId } });
-        if (whiteUser && blackUser && !whiteUser.isGuest && !blackUser.isGuest) {
-          const field = getRatingField(room.timeClass);
+        const wRef = db.collection('users').doc(room.whiteId);
+        const bRef = db.collection('users').doc(room.blackId);
+        const [wSnap, bSnap] = await Promise.all([wRef.get(), bRef.get()]);
+        if (wSnap.exists && bSnap.exists) {
+          const wData = wSnap.data() as { ratings?: Record<string, number> };
+          const bData = bSnap.data() as { ratings?: Record<string, number> };
+          const wCur = Number(wData.ratings?.[room.timeClass] ?? 1500);
+          const bCur = Number(bData.ratings?.[room.timeClass] ?? 1500);
           const wScore: 1 | 0.5 | 0 = room.result === '1-0' ? 1 : room.result === '1/2-1/2' ? 0.5 : 0;
           const bScore: 1 | 0.5 | 0 = room.result === '0-1' ? 1 : room.result === '1/2-1/2' ? 0.5 : 0;
 
-          const wNew = updateGlicko2(
-            { rating: whiteUser[field], rd: 150, volatility: whiteUser.volDefault },
-            { rating: blackUser[field], rd: 150, volatility: blackUser.volDefault },
-            wScore
-          );
-          const bNew = updateGlicko2(
-            { rating: blackUser[field], rd: 150, volatility: blackUser.volDefault },
-            { rating: whiteUser[field], rd: 150, volatility: whiteUser.volDefault },
-            bScore
-          );
-          whiteDelta = wNew.rating - whiteUser[field];
-          blackDelta = bNew.rating - blackUser[field];
+          const wNew = updateGlicko2({ rating: wCur, rd: 150, volatility: 0.06 }, { rating: bCur, rd: 150, volatility: 0.06 }, wScore);
+          const bNew = updateGlicko2({ rating: bCur, rd: 150, volatility: 0.06 }, { rating: wCur, rd: 150, volatility: 0.06 }, bScore);
+          whiteDelta = wNew.rating - wCur;
+          blackDelta = bNew.rating - bCur;
 
-          await prisma.user.update({
-            where: { id: whiteUser.id },
-            data: { [field]: wNew.rating },
-          });
-          await prisma.user.update({
-            where: { id: blackUser.id },
-            data: { [field]: bNew.rating },
-          });
+          await Promise.all([
+            wRef.update({ [`ratings.${room.timeClass}`]: wNew.rating, updatedAt: now }),
+            bRef.update({ [`ratings.${room.timeClass}`]: bNew.rating, updatedAt: now }),
+          ]);
         }
       }
 
-      await prisma.game.upsert({
-        where: { id: room.id },
-        update: {
-          pgn: room.chess.pgn(),
-          movesJson: JSON.stringify(room.moves),
-          moveTimesJson: JSON.stringify(room.moveTimesMs),
-          result: room.result,
-          termination: room.termination,
-          status: room.status,
-          whiteClockMs: room.whiteClockMs,
-          blackClockMs: room.blackClockMs,
-          whiteDelta,
-          blackDelta,
-          turn: room.chess.turn(),
-        },
-        create: {
-          id: room.id,
-          whiteId: room.whiteId,
-          blackId: room.blackId,
-          whiteName: room.whiteName,
-          blackName: room.blackName,
-          whiteRating: room.whiteRating,
-          blackRating: room.blackRating,
-          whiteDelta,
-          blackDelta,
-          variant: room.variant,
-          timeClass: room.timeClass,
-          timeControl: room.timeControl,
-          initialFen: room.initialFen,
-          pgn: room.chess.pgn(),
-          movesJson: JSON.stringify(room.moves),
-          moveTimesJson: JSON.stringify(room.moveTimesMs),
-          result: room.result,
-          termination: room.termination,
-          rated: room.rated,
-          isDaily: room.isDaily,
-          status: room.status,
-          whiteClockMs: room.whiteClockMs,
-          blackClockMs: room.blackClockMs,
-          turn: room.chess.turn(),
-          challengeCode: room.challengeCode,
-          tournamentId: room.tournamentId,
-        },
+      await db.collection('games').doc(room.id).set({
+        id: room.id,
+        whiteId: room.whiteId,
+        blackId: room.blackId,
+        whiteName: room.whiteName,
+        blackName: room.blackName,
+        whiteRating: room.whiteRating,
+        blackRating: room.blackRating,
+        whiteDelta,
+        blackDelta,
+        variant: room.variant,
+        timeClass: room.timeClass,
+        timeControl: room.timeControl,
+        initialFen: room.initialFen,
+        pgn: room.chess.pgn(),
+        moves: room.moves,
+        moveTimesMs: room.moveTimesMs,
+        result: room.result,
+        termination: room.termination ?? '',
+        rated: room.rated,
+        isDaily: room.isDaily,
+        isPublic: true,
+        status: room.status,
+        whiteClockMs: room.whiteClockMs,
+        blackClockMs: room.blackClockMs,
+        turn: room.chess.turn(),
+        createdAt: now,
+        updatedAt: now,
       });
     } catch (err) {
-      console.error('Failed to persist finished game:', err);
+      console.error('Failed to persist finished game to Firestore:', err);
     }
 
     return { whiteDelta, blackDelta };

@@ -1,4 +1,5 @@
 import React, { createContext, useContext, useEffect, useState, useCallback } from 'react';
+import { onAuthStateChanged } from 'firebase/auth';
 import type {
   BoardPalette,
   MoveInputMode,
@@ -8,6 +9,7 @@ import type {
   UserPublic,
 } from '@sah/shared';
 import { apiFetch } from './api';
+import { auth } from './firebase';
 import { getSocket } from './socket';
 
 export interface AppSettings {
@@ -110,6 +112,11 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
   }, [settings.theme]);
 
   const refreshUser = useCallback(async () => {
+    if (!auth.currentUser) {
+      setUser(null);
+      setAuthLoading(false);
+      return;
+    }
     try {
       const data = await apiFetch<{ user: UserPublic | null; usage?: DailyUsageState }>('/api/auth/me');
       setUser(data.user);
@@ -123,21 +130,29 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
         });
       }
     } catch {
-      // Backend might be offline — keep app usable locally!
+      // Backend temporarily unavailable
     } finally {
       setAuthLoading(false);
     }
   }, []);
 
   useEffect(() => {
-    refreshUser();
+    const unsub = onAuthStateChanged(auth, (fbUser) => {
+      if (fbUser) {
+        refreshUser();
+      } else {
+        setUser(null);
+        setAuthLoading(false);
+      }
+    });
+    return () => unsub();
   }, [refreshUser]);
 
   const switchTier = useCallback(
     async (tier: TierId) => {
       setDemoTierOverride(tier);
       localStorage.setItem('sah_demo_tier', tier);
-      if (user) {
+      if (auth.currentUser) {
         try {
           const data = await apiFetch<{ user: UserPublic }>('/api/auth/tier', {
             method: 'POST',
@@ -149,7 +164,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
         }
       }
     },
-    [user]
+    []
   );
 
   const openInAnalyze = useCallback((payload: AppContextValue['pendingAnalysis']) => {

@@ -1,127 +1,104 @@
 import { Router } from 'express';
 import { z } from 'zod';
-import { prisma } from '../prisma.js';
+import { db } from '../firebaseAdmin.js';
 import { attachUser, requireAuth, type AuthedRequest } from '../auth.js';
 import { BUNDLED_OPENINGS, STANDARD_FEN, getNextBookMoves } from '@sah/shared';
 
 export const learnRouter = Router();
 
 learnRouter.get('/studies', attachUser, async (req: AuthedRequest, res) => {
-  const rows = await prisma.study.findMany({
-    where: req.user
-      ? { OR: [{ isPublic: true }, { ownerId: req.user.id }] }
-      : { isPublic: true },
-    include: { chapters: { orderBy: { order: 'asc' } } },
-    orderBy: { updatedAt: 'desc' },
-  });
-  res.json({
-    studies: rows.map((s) => ({
-      id: s.id,
-      title: s.title,
-      description: s.description,
-      ownerId: s.ownerId,
-      ownerName: s.ownerName,
-      isPublic: s.isPublic,
-      tags: JSON.parse(s.tagsJson || '[]'),
-      chapters: s.chapters,
-      createdAt: s.createdAt.toISOString(),
-      updatedAt: s.updatedAt.toISOString(),
-    })),
-  });
+  const snap = await db.collection('studies').orderBy('updatedAt', 'desc').limit(50).get();
+  const studies = snap.docs
+    .map((d) => ({ id: d.id, ...(d.data() as Record<string, unknown>) }) as Record<string, unknown>)
+    .filter((s) => s.isPublic === true || (Boolean(req.uid) && s.ownerId === req.uid));
+  res.json({ studies });
 });
 
 learnRouter.post('/studies', attachUser, requireAuth, async (req: AuthedRequest, res) => {
   const parsed = z.object({
-    title: z.string().min(2).max(80),
-    description: z.string().max(400).optional(),
+    title: z.string().min(2).max(120),
+    description: z.string().max(600).optional(),
     isPublic: z.boolean().default(true),
     initialChapterTitle: z.string().max(80).optional(),
-    fen: z.string().optional(),
-    pgn: z.string().optional(),
-    notes: z.string().optional(),
+    fen: z.string().max(120).optional(),
+    pgn: z.string().max(20000).optional(),
+    notes: z.string().max(4000).optional(),
   }).safeParse(req.body);
   if (!parsed.success) {
     res.status(400).json({ error: 'Invalid study data' });
     return;
   }
   const d = parsed.data;
-  const study = await prisma.study.create({
-    data: {
-      title: d.title,
-      description: d.description ?? '',
-      ownerId: req.user!.id,
-      ownerName: req.user!.username,
-      isPublic: d.isPublic,
-      tagsJson: JSON.stringify(['custom']),
-      chapters: {
-        create: {
-          title: d.initialChapterTitle || 'Chapter 1',
-          fen: d.fen || STANDARD_FEN,
-          pgn: d.pgn || '',
-          notes: d.notes || '',
-          order: 0,
-        },
+  const now = new Date().toISOString();
+  const ref = db.collection('studies').doc();
+  const study = {
+    id: ref.id,
+    title: d.title,
+    description: d.description ?? '',
+    ownerId: req.uid!,
+    ownerName: req.user!.displayName || req.user!.username,
+    isPublic: d.isPublic,
+    tags: ['custom'],
+    chapters: [
+      {
+        id: `ch_${Date.now()}`,
+        studyId: ref.id,
+        title: d.initialChapterTitle || 'Chapter 1',
+        fen: d.fen || STANDARD_FEN,
+        pgn: d.pgn || '',
+        notes: d.notes || '',
+        order: 0,
       },
-    },
-    include: { chapters: true },
-  });
-  res.status(201).json({ study: { ...study, tags: JSON.parse(study.tagsJson) } });
+    ],
+    createdAt: now,
+    updatedAt: now,
+  };
+  await ref.set(study);
+  res.status(201).json({ study });
 });
 
 learnRouter.post('/studies/:id/chapters', attachUser, requireAuth, async (req: AuthedRequest, res) => {
   const studyId = String(req.params.id);
-  const study = await prisma.study.findUnique({
-    where: { id: studyId },
-    include: { chapters: true },
-  });
-  if (!study) {
+  const parsed = z.object({
+    title: z.string().min(1).max(80).optional(),
+    fen: z.string().max(120).optional(),
+    pgn: z.string().max(20000).optional(),
+    notes: z.string().max(4000).optional(),
+  }).safeParse(req.body);
+  if (!parsed.success) {
+    res.status(400).json({ error: 'Invalid chapter payload' });
+    return;
+  }
+  const ref = db.collection('studies').doc(studyId);
+  const snap = await ref.get();
+  if (!snap.exists) {
     res.status(404).json({ error: 'Study not found' });
     return;
   }
-  if (study.ownerId !== req.user!.id) {
+  const data = snap.data() as { ownerId?: string; chapters?: Array<Record<string, unknown>> };
+  if (data.ownerId !== req.uid) {
     res.status(403).json({ error: 'Only the study owner can add chapters' });
     return;
   }
-  const chapter = await prisma.studyChapter.create({
-    data: {
-      studyId: study.id,
-      title: String(req.body?.title || `Chapter ${study.chapters.length + 1}`),
-      fen: String(req.body?.fen || STANDARD_FEN),
-      pgn: String(req.body?.pgn || ''),
-      notes: String(req.body?.notes || ''),
-      order: study.chapters.length,
-    },
-  });
+  const chapters = Array.isArray(data.chapters) ? data.chapters : [];
+  if (chapters.length >= 50) {
+    res.status(400).json({ error: 'Maximum 50 chapters per study reached' });
+    return;
+  }
+  const chapter = {
+    id: `ch_${Date.now()}`,
+    studyId,
+    title: parsed.data.title || `Chapter ${chapters.length + 1}`,
+    fen: parsed.data.fen || STANDARD_FEN,
+    pgn: parsed.data.pgn || '',
+    notes: parsed.data.notes || '',
+    order: chapters.length,
+  };
+  chapters.push(chapter);
+  await ref.update({ chapters, updatedAt: new Date().toISOString() });
   res.status(201).json({ chapter });
 });
 
-learnRouter.patch('/chapters/:chapterId', attachUser, requireAuth, async (req: AuthedRequest, res) => {
-  const chapterId = String(req.params.chapterId);
-  const ch = await prisma.studyChapter.findUnique({
-    where: { id: chapterId },
-    include: { study: true },
-  });
-  if (!ch) {
-    res.status(404).json({ error: 'Chapter not found' });
-    return;
-  }
-  if (ch.study.ownerId !== req.user!.id) {
-    res.status(403).json({ error: 'Not authorized' });
-    return;
-  }
-  const updated = await prisma.studyChapter.update({
-    where: { id: ch.id },
-    data: {
-      title: typeof req.body?.title === 'string' ? req.body.title : ch.title,
-      fen: typeof req.body?.fen === 'string' ? req.body.fen : ch.fen,
-      pgn: typeof req.body?.pgn === 'string' ? req.body.pgn : ch.pgn,
-      notes: typeof req.body?.notes === 'string' ? req.body.notes : ch.notes,
-    },
-  });
-  res.json({ chapter: updated });
-});
-
-/** Opening explorer: bundled ECO book + optional live Lichess Masters/Community sync */
 learnRouter.get('/explorer', async (req, res) => {
   const movesParam = typeof req.query.moves === 'string' ? req.query.moves.trim() : '';
   const sanMoves = movesParam ? movesParam.split(',').map((m) => m.trim()).filter(Boolean) : [];
@@ -143,13 +120,9 @@ learnRouter.get('/explorer', async (req, res) => {
         lichessMoves = (data.moves ?? []).slice(0, 8);
       }
     } catch {
-      // Fallback cleanly to bundled ECO DB when offline or blocked
+      // Fallback cleanly to bundled ECO DB
     }
   }
 
-  res.json({
-    openings: BUNDLED_OPENINGS,
-    bookMoves: nextBook,
-    lichessMoves,
-  });
+  res.json({ openings: BUNDLED_OPENINGS, bookMoves: nextBook, lichessMoves });
 });

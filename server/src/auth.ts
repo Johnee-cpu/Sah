@@ -1,138 +1,131 @@
 import type { Request, Response, NextFunction } from 'express';
-import jwt from 'jsonwebtoken';
-import bcrypt from 'bcryptjs';
-import { prisma } from './prisma.js';
+import { adminAuth, db } from './firebaseAdmin.js';
 import type { TierId, UserPublic } from '@sah/shared';
-
-const JWT_SECRET = process.env.JWT_SECRET || 'sah-dev-secret-change-in-production';
-export const COOKIE_NAME = 'sah_session';
-
-export interface SessionPayload {
-  sub: string;
-  username: string;
-  isGuest: boolean;
-}
-
-export async function hashPassword(password: string): Promise<string> {
-  return bcrypt.hash(password, 10);
-}
-
-export async function verifyPassword(password: string, hash: string): Promise<boolean> {
-  return bcrypt.compare(password, hash);
-}
-
-export function signSession(payload: SessionPayload): string {
-  return jwt.sign(payload, JWT_SECRET, { expiresIn: '30d' });
-}
-
-export function verifySession(token: string): SessionPayload | null {
-  try {
-    return jwt.verify(token, JWT_SECRET) as SessionPayload;
-  } catch {
-    return null;
-  }
-}
-
-export function setSessionCookie(res: Response, token: string): void {
-  res.cookie(COOKIE_NAME, token, {
-    httpOnly: true,
-    sameSite: 'lax',
-    secure: process.env.NODE_ENV === 'production',
-    maxAge: 30 * 24 * 60 * 60 * 1000,
-    path: '/',
-  });
-}
-
-export function clearSessionCookie(res: Response): void {
-  res.clearCookie(COOKIE_NAME, { path: '/' });
-}
-
-export function toPublicUser(user: {
-  id: string;
-  username: string;
-  displayName: string;
-  email: string | null;
-  isGuest: boolean;
-  tier: string;
-  country: string;
-  title: string | null;
-  bio: string | null;
-  avatarColor: string;
-  ratingUltraBullet: number;
-  ratingBullet: number;
-  ratingBlitz: number;
-  ratingRapid: number;
-  ratingClassical: number;
-  ratingDaily: number;
-  ratingPuzzle: number;
-  rdBullet: number;
-  rdBlitz: number;
-  rdRapid: number;
-  rdClassical: number;
-  rdDaily: number;
-  streakDays: number;
-  createdAt: Date;
-}): UserPublic {
-  return {
-    id: user.id,
-    username: user.username,
-    displayName: user.displayName,
-    email: user.email ?? undefined,
-    isGuest: user.isGuest,
-    tier: (['free', 'plus', 'pro'].includes(user.tier) ? user.tier : 'free') as TierId,
-    country: user.country,
-    title: user.title,
-    bio: user.bio,
-    avatarColor: user.avatarColor,
-    ratings: {
-      ultrabullet: user.ratingUltraBullet,
-      bullet: user.ratingBullet,
-      blitz: user.ratingBlitz,
-      rapid: user.ratingRapid,
-      classical: user.ratingClassical,
-      daily: user.ratingDaily,
-      puzzle: user.ratingPuzzle,
-    },
-    ratingRd: {
-      bullet: user.rdBullet,
-      blitz: user.rdBlitz,
-      rapid: user.rdRapid,
-      classical: user.rdClassical,
-      daily: user.rdDaily,
-    },
-    streakDays: user.streakDays,
-    createdAt: user.createdAt.toISOString(),
-  };
-}
 
 export interface AuthedRequest extends Request {
   user?: UserPublic;
+  uid?: string;
 }
 
+export function defaultUserDoc(uid: string, displayName: string, photoURL: string | null) {
+  const baseName =
+    displayName
+      .toLowerCase()
+      .replace(/[^a-z0-9_]+/g, '_')
+      .replace(/^_+|_+$/g, '')
+      .slice(0, 18) || `player_${uid.slice(0, 6)}`;
+  const palette = ['#10b981', '#0ea5e9', '#f59e0b', '#f97316', '#14b8a6', '#84cc16'];
+  const color = palette[uid.charCodeAt(0) % palette.length];
+  const now = new Date().toISOString();
+  return {
+    uid,
+    username: `${baseName}_${uid.slice(0, 4)}`,
+    displayName: displayName.slice(0, 40) || 'Player',
+    photoURL: photoURL || '',
+    tier: 'free' as TierId,
+    country: 'UN',
+    title: null as string | null,
+    bio: '',
+    avatarColor: color,
+    ratings: {
+      ultrabullet: 1500,
+      bullet: 1500,
+      blitz: 1500,
+      rapid: 1500,
+      classical: 1500,
+      daily: 1500,
+      puzzle: 1200,
+    },
+    streakDays: 0,
+    createdAt: now,
+    updatedAt: now,
+  };
+}
+
+export function toPublicUser(doc: Record<string, unknown>, email?: string): UserPublic {
+  const r = (doc.ratings as Record<string, number> | undefined) ?? {};
+  const tierRaw = String(doc.tier || 'free');
+  const tier = (['free', 'plus', 'pro'].includes(tierRaw) ? tierRaw : 'free') as TierId;
+  return {
+    id: String(doc.uid || ''),
+    username: String(doc.username || 'player'),
+    displayName: String(doc.displayName || 'Player'),
+    email,
+    isGuest: false,
+    tier,
+    country: String(doc.country || 'UN'),
+    title: (doc.title as string | null) ?? null,
+    bio: String(doc.bio || ''),
+    avatarColor: String(doc.avatarColor || '#10b981'),
+    ratings: {
+      ultrabullet: Number(r.ultrabullet ?? 1500),
+      bullet: Number(r.bullet ?? 1500),
+      blitz: Number(r.blitz ?? 1500),
+      rapid: Number(r.rapid ?? 1500),
+      classical: Number(r.classical ?? 1500),
+      daily: Number(r.daily ?? 1500),
+      puzzle: Number(r.puzzle ?? 1200),
+    },
+    streakDays: Number(doc.streakDays ?? 0),
+    createdAt: String(doc.createdAt || new Date().toISOString()),
+  };
+}
+
+export async function ensureUserProfile(decoded: {
+  uid: string;
+  name?: string;
+  email?: string;
+  picture?: string;
+}): Promise<UserPublic> {
+  const ref = db.collection('users').doc(decoded.uid);
+  const snap = await ref.get();
+  if (!snap.exists) {
+    const profile = defaultUserDoc(
+      decoded.uid,
+      decoded.name || `Player ${decoded.uid.slice(0, 5)}`,
+      decoded.picture ?? null
+    );
+    await ref.set(profile);
+    if (decoded.email) {
+      await db.collection('users_private').doc(decoded.uid).set({
+        uid: decoded.uid,
+        email: decoded.email,
+        createdAt: profile.createdAt,
+      });
+    }
+    return toPublicUser(profile, decoded.email);
+  }
+  return toPublicUser(snap.data() as Record<string, unknown>, decoded.email);
+}
+
+/**
+ * Verifies Firebase Auth ID tokens from Authorization: Bearer <token>.
+ * Never trusts unsigned tokens or synthetic guest headers.
+ */
 export async function attachUser(req: AuthedRequest, _res: Response, next: NextFunction): Promise<void> {
   try {
-    const cookieToken = req.cookies?.[COOKIE_NAME] as string | undefined;
-    const authHeader = req.headers.authorization;
-    const bearer = authHeader?.startsWith('Bearer ') ? authHeader.slice(7) : undefined;
-    const token = cookieToken || bearer;
-    if (!token) return next();
+    const header = req.headers.authorization;
+    if (!header?.startsWith('Bearer ')) return next();
+    const idToken = header.slice(7).trim();
+    if (!idToken) return next();
 
-    const payload = verifySession(token);
-    if (!payload) return next();
-
-    const dbUser = await prisma.user.findUnique({ where: { id: payload.sub } });
-    if (dbUser) {
-      req.user = toPublicUser(dbUser);
-    }
+    const decoded = await adminAuth.verifyIdToken(idToken);
+    req.uid = decoded.uid;
+    req.user = await ensureUserProfile({
+      uid: decoded.uid,
+      name: decoded.name,
+      email: decoded.email,
+      picture: decoded.picture,
+    });
   } catch {
-    // ignore invalid session lookup
+    // Unverified/expired token -> remain unauthenticated
   }
   next();
 }
 
 export function requireAuth(req: AuthedRequest, res: Response, next: NextFunction): void {
-  if (!req.user) {
-    res.status(401).json({ error: 'Authentication required' });
+  if (!req.user || !req.uid) {
+    res.status(401).json({ error: 'Please sign in with Google to continue.' });
     return;
   }
   next();
