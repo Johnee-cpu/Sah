@@ -1,6 +1,6 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import { Chess, type Square } from 'chess.js';
-import { BookOpen, Compass, Crosshair, GraduationCap, Plus, Target, CheckCircle2 } from 'lucide-react';
+import { BookOpen, Compass, Crosshair, GraduationCap, Lightbulb, Plus, RotateCw, Shuffle, Target, CheckCircle2, Sparkles } from 'lucide-react';
 import {
   BUNDLED_LESSONS,
   BUNDLED_OPENINGS,
@@ -8,6 +8,7 @@ import {
   STANDARD_FEN,
   detectOpening,
   getNextBookMoves,
+  type OpeningEntry,
   type StudyItem,
 } from '@sah/shared';
 import { ChessBoard } from '../components/ChessBoard';
@@ -15,7 +16,9 @@ import { apiFetch } from '../lib/api';
 import { useApp } from '../lib/store';
 import { playChessSound } from '../lib/audio';
 
-type LearnSubTab = 'lessons' | 'studies' | 'explorer' | 'coords' | 'endgames';
+type LearnSubTab = 'lessons' | 'trainer' | 'studies' | 'explorer' | 'coords' | 'endgames';
+
+const TRAINABLE_OPENINGS: OpeningEntry[] = BUNDLED_OPENINGS.filter((o) => o.moves.length >= 2);
 
 export const LearnPage: React.FC = () => {
   const { user, settings, openInAnalyze, setShowAuthModal } = useApp();
@@ -27,6 +30,20 @@ export const LearnPage: React.FC = () => {
   const [lessonChess, setLessonChess] = useState(() => new Chess(BUNDLED_LESSONS[0].steps[0].fen));
   const [lessonMsg, setLessonMsg] = useState('');
   const [lessonDone, setLessonDone] = useState(false);
+
+  // Opening Trainer (from Move 1) state
+  const [trainerIdx, setTrainerIdx] = useState(1); // Italian Game default
+  const [trainerSide, setTrainerSide] = useState<'w' | 'b'>('w');
+  const [trainerChess, setTrainerChess] = useState(() => new Chess(STANDARD_FEN));
+  const [trainerPly, setTrainerPly] = useState(0);
+  const [trainerMistakes, setTrainerMistakes] = useState(0);
+  const [trainerStreak, setTrainerStreak] = useState(0);
+  const [trainerDone, setTrainerDone] = useState(false);
+  const [trainerMsg, setTrainerMsg] = useState('Play move 1 from the starting position.');
+  const [trainerHint, setTrainerHint] = useState<{ from: Square; to: Square } | null>(null);
+  const [trainerLastMove, setTrainerLastMove] = useState<{ from: string; to: string } | null>(null);
+
+  const trainerOpening = TRAINABLE_OPENINGS[trainerIdx] ?? TRAINABLE_OPENINGS[0];
 
   // Studies state
   const [studies, setStudies] = useState<StudyItem[]>([]);
@@ -59,6 +76,108 @@ export const LearnPage: React.FC = () => {
     setLessonMsg('');
     setLessonDone(false);
   }, [currentStep]);
+
+  const resetTrainer = useMemo(() => {
+    return (nextIdx = trainerIdx, nextSide: 'w' | 'b' = trainerSide) => {
+      const opening = TRAINABLE_OPENINGS[nextIdx] ?? TRAINABLE_OPENINGS[0];
+      setTrainerIdx(nextIdx);
+      setTrainerSide(nextSide);
+      setTrainerChess(new Chess(STANDARD_FEN));
+      setTrainerPly(0);
+      setTrainerMistakes(0);
+      setTrainerDone(false);
+      setTrainerHint(null);
+      setTrainerLastMove(null);
+      setTrainerMsg(
+        nextSide === 'w'
+          ? `Start ${opening.name} from move 1 as White.`
+          : `Opponent will play move 1 — respond for Black in ${opening.name}.`
+      );
+    };
+  }, [trainerIdx, trainerSide]);
+
+  // Auto-play opponent's theory move in Opening Trainer (starting right from move 1 when playing Black)
+  useEffect(() => {
+    if (sub !== 'trainer' || trainerDone) return;
+    if (trainerPly >= trainerOpening.moves.length) {
+      setTrainerDone(true);
+      return;
+    }
+    if (trainerChess.turn() === trainerSide) return;
+
+    const timer = setTimeout(() => {
+      const expectedSan = trainerOpening.moves[trainerPly];
+      const next = new Chess(trainerChess.fen());
+      const m = next.move(expectedSan);
+      if (!m) return;
+      const nextPly = trainerPly + 1;
+      setTrainerChess(next);
+      setTrainerPly(nextPly);
+      setTrainerLastMove({ from: m.from, to: m.to });
+      setTrainerHint(null);
+      playChessSound(m.captured ? 'capture' : 'move', settings.soundEnabled);
+      if (nextPly >= trainerOpening.moves.length) {
+        setTrainerDone(true);
+        setTrainerStreak((s) => s + 1);
+        setTrainerMsg(`Line complete! You nailed ${trainerOpening.name}.`);
+        playChessSound('end', settings.soundEnabled);
+      } else {
+        setTrainerMsg(`Opponent played ${m.san}. Find your reply (ply ${nextPly + 1}/${trainerOpening.moves.length}).`);
+      }
+    }, 340);
+
+    return () => clearTimeout(timer);
+  }, [sub, trainerDone, trainerPly, trainerOpening, trainerChess, trainerSide, settings.soundEnabled]);
+
+  const handleTrainerMove = (mv: { from: Square; to: Square; promotion?: string }) => {
+    if (trainerDone || trainerPly >= trainerOpening.moves.length) return false;
+    if (trainerChess.turn() !== trainerSide) return false;
+
+    const expectedSan = trainerOpening.moves[trainerPly];
+    const next = new Chess(trainerChess.fen());
+    let res;
+    try {
+      res = next.move({ from: mv.from, to: mv.to, promotion: mv.promotion || 'q' });
+    } catch {
+      return false;
+    }
+    if (!res) return false;
+
+    if (res.san === expectedSan) {
+      const nextPly = trainerPly + 1;
+      setTrainerChess(next);
+      setTrainerPly(nextPly);
+      setTrainerLastMove({ from: res.from, to: res.to });
+      setTrainerHint(null);
+      if (nextPly >= trainerOpening.moves.length) {
+        setTrainerDone(true);
+        setTrainerStreak((s) => s + 1);
+        setTrainerMsg(`Line complete! You mastered ${trainerOpening.name}.`);
+        playChessSound('end', settings.soundEnabled);
+      } else {
+        setTrainerMsg(`Correct: ${res.san}! Watching opponent’s theory reply…`);
+        playChessSound(res.captured ? 'capture' : 'move', settings.soundEnabled);
+      }
+      return true;
+    }
+
+    setTrainerMistakes((m) => m + 1);
+    setTrainerStreak(0);
+    setTrainerMsg(`Played ${res.san}, expected book move for ${trainerOpening.name}. Try again or tap Hint.`);
+    playChessSound('error', settings.soundEnabled);
+    return false;
+  };
+
+  const showTrainerHint = () => {
+    if (trainerDone || trainerPly >= trainerOpening.moves.length) return;
+    const expectedSan = trainerOpening.moves[trainerPly];
+    const probe = new Chess(trainerChess.fen());
+    const m = probe.move(expectedSan);
+    if (m) {
+      setTrainerHint({ from: m.from as Square, to: m.to as Square });
+      setTrainerMsg(`Hint: try moving from ${m.from} to ${m.to} (${m.san}).`);
+    }
+  };
 
   const loadStudies = async () => {
     try {
@@ -170,6 +289,7 @@ export const LearnPage: React.FC = () => {
         <div className="flex flex-wrap gap-1.5 text-xs">
           {[
             { id: 'lessons', label: 'Lessons', icon: GraduationCap },
+            { id: 'trainer', label: 'Opening Trainer', icon: Sparkles },
             { id: 'studies', label: 'Studies', icon: BookOpen },
             { id: 'explorer', label: 'Explorer', icon: Compass },
             { id: 'coords', label: 'Coordinates', icon: Crosshair },
@@ -193,10 +313,163 @@ export const LearnPage: React.FC = () => {
         </div>
       </div>
 
+      {/* OPENING TRAINER (FROM MOVE 1) */}
+      {sub === 'trainer' && (
+        <div className="grid grid-cols-1 lg:grid-cols-12 gap-5 items-start">
+          <div className="lg:col-span-7 max-w-[min(620px,calc(100vh-220px))] mx-auto w-full space-y-2.5">
+            <ChessBoard
+              fen={trainerChess.fen()}
+              orientation={trainerSide}
+              onMove={handleTrainerMove}
+              interactive={!trainerDone && trainerChess.turn() === trainerSide}
+              allowedColor={trainerSide}
+              palette={settings.boardPalette}
+              pieceSet={settings.pieceSet}
+              showCoordinates={settings.showCoordinates}
+              showLegalMoves={settings.showLegalMoves}
+              lastMove={trainerLastMove}
+              arrows={trainerHint ? [{ from: trainerHint.from, to: trainerHint.to, color: '#10b981' }] : []}
+            />
+            <div className="flex flex-wrap items-center gap-2 text-xs">
+              <button
+                onClick={showTrainerHint}
+                disabled={trainerDone}
+                className="sah-btn-ghost px-3 py-2 flex items-center gap-1.5"
+              >
+                <Lightbulb size={13} /> Hint
+              </button>
+              <button
+                onClick={() => resetTrainer(trainerIdx, trainerSide)}
+                className="sah-btn-ghost px-3 py-2 flex items-center gap-1.5"
+              >
+                <RotateCw size={13} /> Restart Move 1
+              </button>
+              <button
+                onClick={() => {
+                  const next = Math.floor(Math.random() * TRAINABLE_OPENINGS.length);
+                  resetTrainer(next, trainerSide);
+                }}
+                className="sah-btn-ghost px-3 py-2 flex items-center gap-1.5 ml-auto"
+              >
+                <Shuffle size={13} /> Random Opening
+              </button>
+            </div>
+          </div>
+
+          <div className="lg:col-span-5 space-y-4">
+            <div className="sah-card p-5 space-y-3">
+              <div className="flex items-center justify-between text-xs">
+                <span className="font-bold uppercase text-[var(--accent)]">
+                  {trainerOpening.eco} • From Move 1
+                </span>
+                <span className="font-mono-num text-[var(--fg-muted)]">
+                  Ply {trainerPly} / {trainerOpening.moves.length}
+                </span>
+              </div>
+              <h2 className="text-lg font-bold">{trainerOpening.name}</h2>
+              <p className="text-xs text-[var(--fg-muted)]">{trainerOpening.description}</p>
+
+              {/* Side picker */}
+              <div className="flex items-center gap-2 text-xs pt-1">
+                <span className="text-[var(--fg-muted)]">Train as:</span>
+                {(['w', 'b'] as const).map((side) => (
+                  <button
+                    key={side}
+                    onClick={() => resetTrainer(trainerIdx, side)}
+                    className={`px-3 py-1 rounded-lg border cursor-pointer ${
+                      trainerSide === side
+                        ? 'bg-[var(--accent)] text-[var(--accent-fg)] border-[var(--accent)]'
+                        : 'bg-[var(--bg-elev)] border-[var(--border)]'
+                    }`}
+                  >
+                    {side === 'w' ? 'White' : 'Black'}
+                  </button>
+                ))}
+                <span className="ml-auto font-mono-num text-[var(--fg-muted)]">
+                  Streak: <strong className="text-[var(--accent)]">{trainerStreak}</strong>
+                </span>
+              </div>
+
+              {/* Feedback */}
+              <div
+                className={`p-3 rounded-xl text-xs font-medium border flex items-center gap-2 ${
+                  trainerDone
+                    ? 'bg-emerald-500/15 border-emerald-500/40 text-emerald-400'
+                    : trainerMistakes > 0
+                      ? 'bg-amber-500/15 border-amber-500/40 text-amber-300'
+                      : 'bg-[var(--bg-elev)] border-[var(--border)] text-[var(--fg)]'
+                }`}
+              >
+                {trainerDone && <CheckCircle2 size={15} />}
+                <span>{trainerMsg}</span>
+              </div>
+
+              {/* Progress line */}
+              <div className="font-mono-num text-xs bg-[var(--bg)] border border-[var(--border-subtle)] rounded-xl p-2.5 flex flex-wrap gap-1.5">
+                {trainerOpening.moves.map((san, idx) => (
+                  <span
+                    key={`${idx}-${san}`}
+                    className={`px-1.5 py-0.5 rounded ${
+                      idx < trainerPly
+                        ? 'bg-emerald-500/20 text-emerald-400 font-semibold'
+                        : idx === trainerPly
+                          ? 'bg-[var(--card-hover)] text-[var(--fg)] border border-[var(--accent)]'
+                          : 'text-[var(--fg-muted)] opacity-45'
+                    }`}
+                  >
+                    {idx % 2 === 0 ? `${Math.floor(idx / 2) + 1}. ` : ''}
+                    {idx < trainerPly ? san : '•••'}
+                  </span>
+                ))}
+              </div>
+
+              {trainerDone && (
+                <div className="grid grid-cols-2 gap-2 text-xs pt-1">
+                  <button
+                    onClick={() => resetTrainer(trainerIdx, trainerSide)}
+                    className="sah-btn-ghost py-2 flex items-center justify-center gap-1"
+                  >
+                    <RotateCw size={13} /> Drill Again
+                  </button>
+                  <button
+                    onClick={() => resetTrainer((trainerIdx + 1) % TRAINABLE_OPENINGS.length, trainerSide)}
+                    className="sah-btn-primary py-2"
+                  >
+                    Next Opening →
+                  </button>
+                </div>
+              )}
+            </div>
+
+            <div className="sah-card p-4 space-y-2">
+              <div className="text-xs font-bold uppercase text-[var(--fg-muted)]">Choose Repertoire Line (Move 1)</div>
+              <div className="max-h-64 overflow-y-auto grid grid-cols-1 sm:grid-cols-2 gap-1.5 pr-1">
+                {TRAINABLE_OPENINGS.map((o, idx) => (
+                  <button
+                    key={`${o.eco}-${o.name}`}
+                    onClick={() => resetTrainer(idx, trainerSide)}
+                    className={`p-2 rounded-lg border text-left text-xs cursor-pointer transition ${
+                      idx === trainerIdx
+                        ? 'bg-[var(--card-hover)] border-[var(--accent)]'
+                        : 'bg-[var(--bg-elev)] border-[var(--border)] hover:bg-[var(--card-hover)]'
+                    }`}
+                  >
+                    <div className="font-semibold truncate">{o.name}</div>
+                    <div className="text-[10px] text-[var(--fg-muted)] font-mono-num">
+                      {o.eco} • {o.moves.length} plies
+                    </div>
+                  </button>
+                ))}
+              </div>
+            </div>
+          </div>
+        </div>
+      )}
+
       {/* LESSONS */}
       {sub === 'lessons' && (
         <div className="grid grid-cols-1 lg:grid-cols-12 gap-5 items-start">
-          <div className="lg:col-span-6 max-w-[520px] mx-auto w-full">
+          <div className="lg:col-span-6 max-w-[min(600px,calc(100vh-220px))] mx-auto w-full">
             <ChessBoard
               fen={lessonChess.fen()}
               onMove={handleLessonMove}

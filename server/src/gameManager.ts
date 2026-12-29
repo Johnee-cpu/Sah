@@ -24,6 +24,8 @@ export interface ActiveRoom {
   isDaily: boolean;
   whiteId: string | null;
   blackId: string | null;
+  whiteClientToken?: string;
+  blackClientToken?: string;
   whiteName: string;
   blackName: string;
   whiteRating: number;
@@ -45,6 +47,7 @@ export interface ActiveRoom {
 
 export interface QueueEntry {
   socketId: string;
+  clientToken?: string;
   userId: string | null;
   username: string;
   rating: number;
@@ -65,6 +68,7 @@ export class GameManager {
   public challengeRooms = new Map<string, {
     code: string;
     creatorSocketId: string;
+    creatorToken?: string;
     creatorId: string | null;
     creatorName: string;
     creatorRating: number;
@@ -76,12 +80,23 @@ export class GameManager {
     oddsHandicap?: OddsHandicap;
     rated: boolean;
     preferredColor: 'w' | 'b' | 'random';
+    createdAt: number;
+  }>();
+
+  public acceptedChallenges = new Map<string, {
+    roomId: string;
+    creatorToken?: string;
+    creatorId: string | null;
+    creatorColor: 'w' | 'b';
+    acceptedAt: number;
   }>();
 
   createRoom(params: {
     id?: string;
     whiteId: string | null;
     blackId: string | null;
+    whiteClientToken?: string;
+    blackClientToken?: string;
     whiteName: string;
     blackName: string;
     whiteRating: number;
@@ -112,6 +127,8 @@ export class GameManager {
       isDaily: params.timeClass === 'daily',
       whiteId: params.whiteId,
       blackId: params.blackId,
+      whiteClientToken: params.whiteClientToken,
+      blackClientToken: params.blackClientToken,
       whiteName: params.whiteName,
       blackName: params.blackName,
       whiteRating: params.whiteRating,

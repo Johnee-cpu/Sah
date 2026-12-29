@@ -10,7 +10,7 @@ import type {
 } from '@sah/shared';
 import { apiFetch } from './api';
 import { auth } from './firebase';
-import { getSocket } from './socket';
+import { getClientToken, getSocket } from './socket';
 
 export interface AppSettings {
   theme: ThemeMode;
@@ -125,6 +125,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
         const sock = getSocket();
         sock.emit('identity:set', {
           userId: data.user.id,
+          clientToken: getClientToken(),
           username: data.user.username,
           rating: data.user.ratings.blitz,
         });
@@ -135,6 +136,23 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       setAuthLoading(false);
     }
   }, []);
+
+  useEffect(() => {
+    const sock = getSocket();
+    const sendIdentity = () => {
+      sock.emit('identity:set', {
+        userId: user?.id ?? null,
+        clientToken: getClientToken(),
+        username: user?.username,
+        rating: user?.ratings.blitz ?? 1500,
+      });
+    };
+    sendIdentity();
+    sock.on('connect', sendIdentity);
+    return () => {
+      sock.off('connect', sendIdentity);
+    };
+  }, [user]);
 
   useEffect(() => {
     const unsub = onAuthStateChanged(auth, (fbUser) => {

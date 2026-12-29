@@ -37,3 +37,8 @@ node_modules/@rollup/
 node_modules/tsx/
 node_modules/@types/
 node_modules/concurrently/
+node_modules/@capacitor/
+client/android/
+.github/
+*.apk
+

@@ -1,6 +1,7 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Chess, type Square } from 'chess.js';
 import {
+  AlertTriangle,
   Bot,
   Clock,
   Copy,
@@ -10,8 +11,10 @@ import {
   Play,
   RotateCw,
   Search,
+  Share2,
   Sparkles,
   Trophy,
+  Undo2,
   Users,
   X,
 } from 'lucide-react';
@@ -21,6 +24,7 @@ import {
   PRESET_TIME_CONTROLS,
   STOCKFISH_LEVELS,
   VARIANTS,
+  cpToWinProb,
   detectOpening,
   getInitialFenForVariant,
   hasFeature,
@@ -36,12 +40,26 @@ import { ChessBoard } from '../components/ChessBoard';
 import { ClockWidget, formatClock } from '../components/ClockWidget';
 import { TierBadge } from '../components/TierBadge';
 import { useApp } from '../lib/store';
-import { getSocket } from '../lib/socket';
+import { getClientToken, getSocket } from '../lib/socket';
 import { apiFetch } from '../lib/api';
 import { playChessSound } from '../lib/audio';
-import { pickBotMoveAsync } from '../lib/engine';
+import { analyzePositionLocal, pickBotMove, pickBotMoveAsync } from '../lib/engine';
 
 type PlayMode = 'hub' | 'bot' | 'otb' | 'online' | 'clock' | 'tournaments';
+
+interface BlunderAlert {
+  severity: 'blunder' | 'mistake';
+  playedSan: string;
+  playedFrom: Square;
+  playedTo: Square;
+  bestSan: string;
+  bestFrom?: Square;
+  bestTo?: Square;
+  evalAfterCp: number;
+  winProbLoss: number;
+  fenBefore: string;
+  movesBefore: string[];
+}
 
 export const PlayPage: React.FC = () => {
   const { user, settings, effectiveTier, openInAnalyze, setActiveTab } = useApp();
@@ -56,6 +74,8 @@ export const PlayPage: React.FC = () => {
   const [useCustomLevel, setUseCustomLevel] = useState(false);
   const [playerColor, setPlayerColor] = useState<'w' | 'b'>('w');
   const [rotateTop, setRotateTop] = useState(false);
+  const [blunderAlertEnabled, setBlunderAlertEnabled] = useState(true);
+  const [blunderAlert, setBlunderAlert] = useState<BlunderAlert | null>(null);
 
   // Active local game state (bot / Pass & Play)
   const [chess, setChess] = useState<Chess>(() => new Chess());
@@ -74,7 +94,14 @@ export const PlayPage: React.FC = () => {
 
   // Online matchmaking & room state
   const [queueing, setQueueing] = useState(false);
-  const [challengeCode, setChallengeCode] = useState<string | null>(null);
+  const [challengeCode, setChallengeCode] = useState<string | null>(() => {
+    try {
+      return sessionStorage.getItem('sah_pending_challenge') || null;
+    } catch {
+      return null;
+    }
+  });
+  const [linkCopied, setLinkCopied] = useState(false);
   const [joinCodeInput, setJoinCodeInput] = useState('');
   const [onlineGame, setOnlineGame] = useState<GameRecord | null>(null);
   const [onlineColor, setOnlineColor] = useState<'w' | 'b' | null>(null);
@@ -96,9 +123,33 @@ export const PlayPage: React.FC = () => {
   // Tournaments
   const [tournaments, setTournaments] = useState<TournamentItem[]>([]);
 
+  // Refs to avoid cancelling bot searches or stale closures on reconnect
+  const movesRef = useRef<string[]>([]);
+  const premovesRef = useRef<Array<{ from: Square; to: Square; promotion?: string }>>([]);
+  const soundEnabledRef = useRef(settings.soundEnabled);
+  const challengeCodeRef = useRef<string | null>(challengeCode);
+  const onlineGameIdRef = useRef<string | null>(null);
+  const modeRef = useRef<PlayMode>(mode);
+
+  movesRef.current = moves;
+  premovesRef.current = premoves;
+  soundEnabledRef.current = settings.soundEnabled;
+  challengeCodeRef.current = challengeCode;
+  onlineGameIdRef.current = onlineGame?.id ?? null;
+  modeRef.current = mode;
+
+  useEffect(() => {
+    try {
+      if (challengeCode) sessionStorage.setItem('sah_pending_challenge', challengeCode);
+      else sessionStorage.removeItem('sah_pending_challenge');
+    } catch {
+      // ignore storage errors
+    }
+  }, [challengeCode]);
+
   const opening = useMemo(() => detectOpening(moves), [moves]);
 
-  // Socket event wiring
+  // Socket event wiring + reconnect/visibility recovery for challenge creators & active players
   useEffect(() => {
     const socket = getSocket();
 
@@ -109,6 +160,8 @@ export const PlayPage: React.FC = () => {
     const onMatched = (payload: { game: GameRecord; fen: string; myColor: 'w' | 'b' }) => {
       setQueueing(false);
       setChallengeCode(null);
+      setOnlineError('');
+      setBlunderAlert(null);
       setOnlineGame(payload.game);
       setOnlineColor(payload.myColor);
       setOrientation(payload.myColor);
@@ -118,18 +171,38 @@ export const PlayPage: React.FC = () => {
       setMoves(payload.game.moves || []);
       setWhiteMs(payload.game.whiteClockMs);
       setBlackMs(payload.game.blackClockMs);
-      setGameOver(null);
+      setGameOver(
+        payload.game.status === 'finished'
+          ? {
+              result: payload.game.result as '1-0' | '0-1' | '1/2-1/2',
+              reason: payload.game.termination || 'Game over',
+            }
+          : null
+      );
       setChatMessages([]);
       setMode('online');
-      playChessSound('notify', settings.soundEnabled);
+      playChessSound('notify', soundEnabledRef.current);
+      // Clean ?challenge= param so refreshing doesn't re-trigger accept
+      const url = new URL(window.location.href);
+      if (url.searchParams.has('challenge')) {
+        url.searchParams.delete('challenge');
+        window.history.replaceState({}, '', url.pathname + url.search + url.hash);
+      }
     };
     const onState = (payload: {
       game: GameRecord;
       fen: string;
+      myColor?: 'w' | 'b' | null;
       drawOfferBy?: 'w' | 'b' | null;
       lastMove?: { from: string; to: string; san: string };
+      chat?: LiveChatMessage[];
     }) => {
       setOnlineGame(payload.game);
+      if (payload.myColor === 'w' || payload.myColor === 'b') {
+        setOnlineColor(payload.myColor);
+        setOrientation(payload.myColor);
+      }
+      if (payload.chat) setChatMessages(payload.chat);
       setChess(new Chess(payload.fen));
       setMoves(payload.game.moves || []);
       setWhiteMs(payload.game.whiteClockMs);
@@ -137,34 +210,61 @@ export const PlayPage: React.FC = () => {
       setDrawOfferBy(payload.drawOfferBy ?? null);
       if (payload.lastMove) {
         setLastMove({ from: payload.lastMove.from, to: payload.lastMove.to });
-        playChessSound(payload.lastMove.san.includes('x') ? 'capture' : 'move', settings.soundEnabled);
+        playChessSound(payload.lastMove.san.includes('x') ? 'capture' : 'move', soundEnabledRef.current);
       }
       if (payload.game.status === 'finished') {
         setGameOver({
           result: payload.game.result as '1-0' | '0-1' | '1/2-1/2',
           reason: payload.game.termination || 'Game over',
         });
-        playChessSound('end', settings.soundEnabled);
+        playChessSound('end', soundEnabledRef.current);
       }
     };
     const onChat = (msg: LiveChatMessage) => setChatMessages((prev) => [...prev.slice(-80), msg]);
-    const onChCreated = (data: { code: string }) => setChallengeCode(data.code);
+    const onChCreated = (data: { code: string }) => {
+      setChallengeCode(data.code);
+      setOnlineError('');
+    };
+    const onChCleared = () => {
+      setChallengeCode(null);
+    };
     const onChErr = (data: { error: string }) => setOnlineError(data.error);
+
+    const reclaimState = () => {
+      const token = getClientToken();
+      if (modeRef.current === 'online' && onlineGameIdRef.current) {
+        socket.emit('game:rejoin', { gameId: onlineGameIdRef.current, clientToken: token });
+      } else if (challengeCodeRef.current) {
+        socket.emit('challenge:reclaim', { code: challengeCodeRef.current, clientToken: token });
+      }
+    };
+
+    const onVisibilityChange = () => {
+      if (document.visibilityState === 'visible') {
+        if (!socket.connected) socket.connect();
+        reclaimState();
+      }
+    };
 
     socket.on('queue:waiting', onWaiting);
     socket.on('queue:matched', onMatched);
     socket.on('game:state', onState);
     socket.on('game:chat', onChat);
     socket.on('challenge:created', onChCreated);
+    socket.on('challenge:cleared', onChCleared);
     socket.on('challenge:error', onChErr);
     socket.on('game:error', onChErr);
+    socket.on('connect', reclaimState);
+    document.addEventListener('visibilitychange', onVisibilityChange);
 
     // Check URL ?challenge=CODE
     const params = new URLSearchParams(window.location.search);
     const code = params.get('challenge');
     if (code) {
       setJoinCodeInput(code);
-      socket.emit('challenge:accept', { code });
+      socket.emit('challenge:accept', { code, clientToken: getClientToken() });
+    } else if (challengeCodeRef.current) {
+      socket.emit('challenge:reclaim', { code: challengeCodeRef.current, clientToken: getClientToken() });
     }
 
     return () => {
@@ -173,10 +273,13 @@ export const PlayPage: React.FC = () => {
       socket.off('game:state', onState);
       socket.off('game:chat', onChat);
       socket.off('challenge:created', onChCreated);
+      socket.off('challenge:cleared', onChCleared);
       socket.off('challenge:error', onChErr);
       socket.off('game:error', onChErr);
+      socket.off('connect', reclaimState);
+      document.removeEventListener('visibilitychange', onVisibilityChange);
     };
-  }, [settings.soundEnabled]);
+  }, []);
 
   // Smooth clock ticker for active local or online games
   useEffect(() => {
@@ -222,6 +325,7 @@ export const PlayPage: React.FC = () => {
     setMoveTimes([]);
     setLastMove(null);
     setGameOver(null);
+    setBlunderAlert(null);
     setPremoves([]);
     setWhiteMs(selectedTc.initialMs);
     setBlackMs(selectedTc.initialMs);
@@ -243,7 +347,7 @@ export const PlayPage: React.FC = () => {
   const finishLocalGame = useCallback(
     (c: Chess, result: '1-0' | '0-1' | '1/2-1/2', reason: string, updatedMoves: string[]) => {
       setGameOver({ result, reason });
-      playChessSound('end', settings.soundEnabled);
+      playChessSound('end', soundEnabledRef.current);
       if (mode === 'bot' && !useCustomLevel) {
         const userWon = (result === '1-0' && playerColor === 'w') || (result === '0-1' && playerColor === 'b');
         if (result !== '1/2-1/2') {
@@ -270,10 +374,12 @@ export const PlayPage: React.FC = () => {
         }),
       }).catch(() => {});
     },
-    [mode, useCustomLevel, playerColor, selectedBot, user, selectedVariant, selectedTc, initialFen, moveTimes, settings.soundEnabled]
+    [mode, useCustomLevel, playerColor, selectedBot, user, selectedVariant, selectedTc, initialFen, moveTimes]
   );
+  const finishLocalGameRef = useRef(finishLocalGame);
+  finishLocalGameRef.current = finishLocalGame;
 
-  // Bot auto-move effect (real Stockfish 19 WASM with Skill Level & MultiPV Maia selection)
+  // Bot auto-move effect (real Stockfish 19 WASM with instant local alpha-beta fallback for mobile safety)
   const [botThinking, setBotThinking] = useState(false);
 
   useEffect(() => {
@@ -290,20 +396,35 @@ export const PlayPage: React.FC = () => {
     setBotThinking(true);
     const fenSnapshot = chess.fen();
 
-    const timer = setTimeout(async () => {
-      const cfg = useCustomLevel
-        ? {
-            skillLevel: STOCKFISH_LEVELS[customLevel - 1]?.skillLevel ?? 6,
-            depth: STOCKFISH_LEVELS[customLevel - 1]?.depth ?? 3,
-            engineType: 'stockfish' as const,
-          }
-        : {
-            skillLevel: selectedBot.skillLevel,
-            depth: selectedBot.depth,
-            engineType: selectedBot.engineType,
-          };
+    const cfg = useCustomLevel
+      ? {
+          skillLevel: STOCKFISH_LEVELS[customLevel - 1]?.skillLevel ?? 6,
+          depth: STOCKFISH_LEVELS[customLevel - 1]?.depth ?? 3,
+          engineType: 'stockfish' as const,
+        }
+      : {
+          skillLevel: selectedBot.skillLevel,
+          depth: selectedBot.depth,
+          engineType: selectedBot.engineType,
+        };
 
-      const best = await pickBotMoveAsync(fenSnapshot, cfg);
+    const timer = setTimeout(async () => {
+      let best: { from: Square; to: Square; promotion?: string; san: string } | null = null;
+      try {
+        best = await Promise.race([
+          pickBotMoveAsync(fenSnapshot, cfg),
+          new Promise<null>((resolve) => setTimeout(() => resolve(null), 5000)),
+        ]);
+      } catch {
+        best = null;
+      }
+      if (!best) {
+        try {
+          best = pickBotMove(fenSnapshot, cfg);
+        } catch {
+          best = null;
+        }
+      }
       if (cancelled) return;
       setBotThinking(false);
       if (!best) return;
@@ -311,21 +432,21 @@ export const PlayPage: React.FC = () => {
       const m = next.move({ from: best.from, to: best.to, promotion: best.promotion || 'q' });
       if (!m) return;
 
-      const updatedMoves = [...moves, m.san];
+      const updatedMoves = [...movesRef.current, m.san];
       setChess(next);
       setMoves(updatedMoves);
       setLastMove({ from: m.from, to: m.to });
       playChessSound(
         next.inCheck() ? 'check' : m.captured ? 'capture' : m.san.startsWith('O-O') ? 'castle' : 'move',
-        settings.soundEnabled
+        soundEnabledRef.current
       );
 
       if (next.isCheckmate()) {
-        finishLocalGame(next, m.color === 'w' ? '1-0' : '0-1', 'Checkmate', updatedMoves);
+        finishLocalGameRef.current(next, m.color === 'w' ? '1-0' : '0-1', 'Checkmate', updatedMoves);
       } else if (next.isDraw()) {
-        finishLocalGame(next, '1/2-1/2', 'Draw', updatedMoves);
-      } else if (premoves.length > 0) {
-        const [pm, ...rest] = premoves;
+        finishLocalGameRef.current(next, '1/2-1/2', 'Draw', updatedMoves);
+      } else if (premovesRef.current.length > 0) {
+        const [pm, ...rest] = premovesRef.current;
         setPremoves(rest);
         setTimeout(() => {
           try {
@@ -336,21 +457,21 @@ export const PlayPage: React.FC = () => {
               setChess(pTest);
               setMoves(mv2);
               setLastMove({ from: pmRes.from, to: pmRes.to });
-              if (pTest.isCheckmate()) finishLocalGame(pTest, pmRes.color === 'w' ? '1-0' : '0-1', 'Checkmate', mv2);
-              else if (pTest.isDraw()) finishLocalGame(pTest, '1/2-1/2', 'Draw', mv2);
+              if (pTest.isCheckmate()) finishLocalGameRef.current(pTest, pmRes.color === 'w' ? '1-0' : '0-1', 'Checkmate', mv2);
+              else if (pTest.isDraw()) finishLocalGameRef.current(pTest, '1/2-1/2', 'Draw', mv2);
             }
           } catch {
             // premove became illegal, discard silently
           }
         }, 120);
       }
-    }, 240);
+    }, 220);
 
     return () => {
       cancelled = true;
       clearTimeout(timer);
     };
-  }, [mode, gameOver, chess, playerColor, useCustomLevel, customLevel, selectedBot, moves, premoves, settings.soundEnabled, finishLocalGame]);
+  }, [mode, gameOver, chess, playerColor, useCustomLevel, customLevel, selectedBot]);
 
   const handleBoardMove = (mv: { from: Square; to: Square; promotion?: string }) => {
     if (gameOver) return false;
@@ -365,7 +486,9 @@ export const PlayPage: React.FC = () => {
       return true;
     }
 
-    const next = new Chess(chess.fen());
+    const fenBefore = chess.fen();
+    const movesBefore = moves;
+    const next = new Chess(fenBefore);
     let res;
     try {
       res = next.move({ from: mv.from, to: mv.to, promotion: mv.promotion || 'q' });
@@ -381,12 +504,59 @@ export const PlayPage: React.FC = () => {
     setMoves(updatedMoves);
     setMoveTimes((t) => [...t, spent]);
     setLastMove({ from: res.from, to: res.to });
+    setBlunderAlert(null);
 
     if (res.color === 'w') setWhiteMs((v) => v + selectedTc.incrementMs);
     else setBlackMs((v) => v + selectedTc.incrementMs);
 
+    let triggeredBlunder = false;
+    if (mode === 'bot' && blunderAlertEnabled && !next.isGameOver()) {
+      try {
+        const evalBefore = analyzePositionLocal(fenBefore, 2);
+        const evalAfter = analyzePositionLocal(next.fen(), 2);
+        const sign = res.color === 'w' ? 1 : -1;
+        const winBefore = res.color === 'w' ? cpToWinProb(evalBefore.evalCp) : 100 - cpToWinProb(evalBefore.evalCp);
+        const winAfter = res.color === 'w' ? cpToWinProb(evalAfter.evalCp) : 100 - cpToWinProb(evalAfter.evalCp);
+        const winProbLoss = Math.max(0, winBefore - winAfter);
+        const cpDrop = (evalBefore.evalCp - evalAfter.evalCp) * sign;
+
+        const bestUci = evalBefore.bestMoveUci;
+        if (winProbLoss >= 12 || cpDrop >= 180) {
+          triggeredBlunder = true;
+          const isBlunder = winProbLoss >= 20 || cpDrop >= 300;
+          setBlunderAlert({
+            severity: isBlunder ? 'blunder' : 'mistake',
+            playedSan: res.san,
+            playedFrom: res.from as Square,
+            playedTo: res.to as Square,
+            bestSan: evalBefore.bestMoveSan || bestUci,
+            bestFrom: bestUci.length >= 4 ? (bestUci.slice(0, 2) as Square) : undefined,
+            bestTo: bestUci.length >= 4 ? (bestUci.slice(2, 4) as Square) : undefined,
+            evalAfterCp: evalAfter.evalCp,
+            winProbLoss: Math.round(winProbLoss),
+            fenBefore,
+            movesBefore,
+          });
+        }
+      } catch {
+        // Never block move execution on eval error
+      }
+    }
+
     playChessSound(
-      next.isCheckmate() ? 'end' : next.inCheck() ? 'check' : res.captured ? 'capture' : res.promotion ? 'promote' : res.san.startsWith('O-O') ? 'castle' : 'move',
+      next.isCheckmate()
+        ? 'end'
+        : triggeredBlunder
+          ? 'error'
+          : next.inCheck()
+            ? 'check'
+            : res.captured
+              ? 'capture'
+              : res.promotion
+                ? 'promote'
+                : res.san.startsWith('O-O')
+                  ? 'castle'
+                  : 'move',
       settings.soundEnabled
     );
 
@@ -408,11 +578,13 @@ export const PlayPage: React.FC = () => {
       incrementMs: tc.incrementMs,
       variant: selectedVariant,
       rated: Boolean(user && !user.isGuest),
+      clientToken: getClientToken(),
     });
   };
 
   const createChallengeLink = () => {
     setOnlineError('');
+    setLinkCopied(false);
     getSocket().emit('challenge:create', {
       timeClass: selectedTc.timeClass,
       timeControl: selectedTc.label,
@@ -422,7 +594,32 @@ export const PlayPage: React.FC = () => {
       oddsHandicap,
       rated: false,
       preferredColor: 'random',
+      clientToken: getClientToken(),
     });
+  };
+
+  const shareOrCopyChallenge = async () => {
+    if (!challengeCode) return;
+    const url = `${window.location.origin}/?challenge=${challengeCode}`;
+    if (typeof navigator !== 'undefined' && navigator.share) {
+      try {
+        await navigator.share({
+          title: 'Play me on Sah Chess',
+          text: `Join my ${selectedTc.label} (${selectedVariant}) chess match on Sah!`,
+          url,
+        });
+        return;
+      } catch {
+        // User cancelled or share failed; fall back to copy
+      }
+    }
+    try {
+      await navigator.clipboard?.writeText(url);
+      setLinkCopied(true);
+      setTimeout(() => setLinkCopied(false), 2000);
+    } catch {
+      // ignore
+    }
   };
 
   const canUseAllBots = hasFeature(effectiveTier, 'allBots');
@@ -623,12 +820,34 @@ export const PlayPage: React.FC = () => {
       movePairs.push({ num: i / 2 + 1, w: moves[i], b: moves[i + 1] });
     }
 
+    const boardArrows =
+      mode === 'bot' && blunderAlert?.bestFrom && blunderAlert?.bestTo
+        ? [{ from: blunderAlert.bestFrom, to: blunderAlert.bestTo, color: '#10b981' }]
+        : [];
+    const boardHighlights: Record<string, string> =
+      mode === 'bot' && blunderAlert
+        ? {
+            [blunderAlert.playedTo]: blunderAlert.severity === 'blunder'
+              ? 'rgba(239, 68, 68, 0.55)'
+              : 'rgba(245, 158, 11, 0.45)',
+          }
+        : {};
+
+    const undoBlunder = () => {
+      if (!blunderAlert) return;
+      const restored = new Chess(blunderAlert.fenBefore);
+      setChess(restored);
+      setMoves(blunderAlert.movesBefore);
+      setLastMove(null);
+      setBlunderAlert(null);
+    };
+
     return (
-      <div className="max-w-6xl mx-auto grid grid-cols-1 lg:grid-cols-12 gap-5 items-start">
+      <div className="max-w-7xl mx-auto grid grid-cols-1 lg:grid-cols-12 gap-5 items-start">
         {/* Board Column */}
-        <div className="lg:col-span-7 xl:col-span-7 space-y-2.5">
+        <div className="lg:col-span-8 xl:col-span-8 space-y-2.5">
           {/* Opponent Bar */}
-          <div className="flex items-center justify-between gap-2 px-1">
+          <div className="flex items-center justify-between gap-2 px-1 max-w-[min(680px,calc(100vh-195px))] mx-auto w-full">
             <div className="flex items-center gap-2 min-w-0">
               <span className="font-semibold text-sm truncate">{topLabel}</span>
               {botThinking && mode === 'bot' && (
@@ -645,13 +864,50 @@ export const PlayPage: React.FC = () => {
           </div>
 
           {botQuip && mode === 'bot' && (
-            <div className="px-3 py-1.5 rounded-xl bg-[var(--card)] border border-[var(--border)] text-xs text-[var(--fg-muted)] flex items-center gap-2">
+            <div className="px-3 py-1.5 rounded-xl bg-[var(--card)] border border-[var(--border)] text-xs text-[var(--fg-muted)] flex items-center gap-2 max-w-[min(680px,calc(100vh-195px))] mx-auto w-full">
               <span>{selectedBot.avatarEmoji}</span>
               <span className="italic">"{botQuip}"</span>
             </div>
           )}
 
-          <div className="max-w-[530px] mx-auto w-full">
+          {mode === 'bot' && blunderAlert && !gameOver && (
+            <div
+              className={`max-w-[min(680px,calc(100vh-195px))] mx-auto w-full px-3.5 py-2.5 rounded-xl border flex flex-wrap items-center justify-between gap-2 text-xs ${
+                blunderAlert.severity === 'blunder'
+                  ? 'bg-red-500/15 border-red-500/50 text-red-200'
+                  : 'bg-amber-500/15 border-amber-500/50 text-amber-200'
+              }`}
+            >
+              <div className="flex items-center gap-2 min-w-0">
+                <AlertTriangle size={16} className={blunderAlert.severity === 'blunder' ? 'text-red-400 shrink-0' : 'text-amber-400 shrink-0'} />
+                <div className="leading-snug">
+                  <strong className="uppercase">{blunderAlert.severity}!</strong>{' '}
+                  <span className="font-mono-num">{blunderAlert.playedSan}</span> dropped {blunderAlert.winProbLoss}% win odds
+                  {' '}(eval {(blunderAlert.evalAfterCp / 100 >= 0 ? '+' : '') + (blunderAlert.evalAfterCp / 100).toFixed(1)}).
+                  {blunderAlert.bestSan && (
+                    <> Best was <strong className="font-mono-num text-emerald-300">{blunderAlert.bestSan}</strong>.</>
+                  )}
+                </div>
+              </div>
+              <div className="flex items-center gap-1.5 shrink-0">
+                <button
+                  onClick={undoBlunder}
+                  className="px-2.5 py-1 rounded-lg bg-[var(--card)] border border-[var(--border)] text-[var(--fg)] font-semibold hover:bg-[var(--card-hover)] flex items-center gap-1 cursor-pointer"
+                >
+                  <Undo2 size={12} /> Takeback
+                </button>
+                <button
+                  onClick={() => setBlunderAlert(null)}
+                  className="p-1 rounded-lg hover:bg-black/20 cursor-pointer"
+                  title="Dismiss"
+                >
+                  <X size={13} />
+                </button>
+              </div>
+            </div>
+          )}
+
+          <div className="max-w-[min(680px,calc(100vh-195px))] mx-auto w-full">
             <ChessBoard
               fen={chess.fen()}
               orientation={orientation}
@@ -664,6 +920,8 @@ export const PlayPage: React.FC = () => {
               showCoordinates={settings.showCoordinates}
               showLegalMoves={settings.showLegalMoves}
               lastMove={lastMove}
+              arrows={boardArrows}
+              highlightSquares={boardHighlights}
               premoves={premoves}
               onPremove={settings.premoves ? (pm) => setPremoves((prev) => [...prev, pm]) : undefined}
               onClearPremoves={() => setPremoves([])}
@@ -672,7 +930,7 @@ export const PlayPage: React.FC = () => {
           </div>
 
           {/* Bottom Player Bar */}
-          <div className="flex items-center justify-between gap-2 px-1">
+          <div className="flex items-center justify-between gap-2 px-1 max-w-[min(680px,calc(100vh-195px))] mx-auto w-full">
             <div className="flex items-center gap-2 min-w-0">
               <span className="font-semibold text-sm truncate">{bottomLabel}</span>
               {premoves.length > 0 && (
@@ -689,7 +947,7 @@ export const PlayPage: React.FC = () => {
         </div>
 
         {/* Right Side Panel */}
-        <div className="lg:col-span-5 xl:col-span-5 space-y-3">
+        <div className="lg:col-span-4 xl:col-span-4 space-y-3">
           <div className="sah-card p-4 space-y-3">
             <div className="flex items-center justify-between">
               <div>
@@ -749,6 +1007,18 @@ export const PlayPage: React.FC = () => {
               >
                 <RotateCw size={14} /> Flip
               </button>
+              {mode === 'bot' && (
+                <button
+                  onClick={() => {
+                    setBlunderAlertEnabled((v) => !v);
+                    setBlunderAlert(null);
+                  }}
+                  className={`sah-btn-ghost px-3 py-2 flex items-center gap-1.5 ${blunderAlertEnabled ? 'border-amber-500/60 text-amber-400' : ''}`}
+                  title="Warn when you make a blunder or mistake against bots"
+                >
+                  <AlertTriangle size={13} /> Blunder Alert: {blunderAlertEnabled ? 'ON' : 'OFF'}
+                </button>
+              )}
               {mode === 'otb' && (
                 <button
                   onClick={() => setRotateTop((r) => !r)}
@@ -760,11 +1030,18 @@ export const PlayPage: React.FC = () => {
               {(mode === 'bot' || mode === 'otb') && !gameOver && moves.length > 0 && (
                 <button
                   onClick={() => {
-                    const c = new Chess(chess.fen());
-                    c.undo();
-                    if (mode === 'bot' && c.turn() !== playerColor) c.undo();
+                    const c = new Chess(initialFen);
+                    const nextMoves = [...moves];
+                    nextMoves.pop();
+                    if (mode === 'bot' && nextMoves.length > 0) {
+                      const temp = new Chess(initialFen);
+                      for (const san of nextMoves) temp.move(san);
+                      if (temp.turn() !== playerColor) nextMoves.pop();
+                    }
+                    for (const san of nextMoves) c.move(san);
                     setChess(c);
-                    setMoves(c.history());
+                    setMoves(nextMoves);
+                    setBlunderAlert(null);
                   }}
                   className="sah-btn-ghost px-3 py-2"
                 >
@@ -1077,22 +1354,34 @@ export const PlayPage: React.FC = () => {
         <div className="space-y-1">
           <h3 className="font-bold text-sm flex items-center gap-2"><Link2 size={16} className="text-[var(--accent)]" /> Challenge a Friend by Link</h3>
           <p className="text-xs text-[var(--fg-muted)]">
-            Create a private {selectedTc.label} ({selectedVariant}) invite code or join an existing match.
+            {challengeCode
+              ? 'Waiting for your friend to join… you can switch apps to send the link and the game will start automatically when you return.'
+              : `Create a private ${selectedTc.label} (${selectedVariant}) invite code or join an existing match.`}
           </p>
         </div>
 
         <div className="flex flex-wrap items-center gap-2 text-xs">
           <button onClick={createChallengeLink} className="sah-btn-primary px-4 py-2">
-            Create Link
+            {challengeCode ? 'New Link' : 'Create Link'}
           </button>
           {challengeCode && (
-            <button
-              onClick={() => navigator.clipboard?.writeText(`${window.location.origin}/?challenge=${challengeCode}`)}
-              className="sah-btn-ghost px-3 py-2 flex items-center gap-1.5 font-mono-num border-[var(--accent)] text-[var(--accent)]"
-              title="Copy link"
-            >
-              <Copy size={13} /> Code: {challengeCode}
-            </button>
+            <>
+              <button
+                onClick={shareOrCopyChallenge}
+                className="sah-btn-ghost px-3 py-2 flex items-center gap-1.5 font-mono-num border-[var(--accent)] text-[var(--accent)]"
+                title="Share or copy invite link"
+              >
+                {typeof navigator !== 'undefined' && 'share' in navigator ? <Share2 size={13} /> : <Copy size={13} />}
+                {linkCopied ? 'Copied!' : `Share: ${challengeCode}`}
+              </button>
+              <button
+                onClick={() => setChallengeCode(null)}
+                className="sah-btn-ghost p-2 text-[var(--fg-muted)]"
+                title="Cancel invite"
+              >
+                <X size={13} />
+              </button>
+            </>
           )}
           <input
             placeholder="Enter code…"
@@ -1103,7 +1392,7 @@ export const PlayPage: React.FC = () => {
           <button
             onClick={() => {
               if (!joinCodeInput.trim()) return;
-              getSocket().emit('challenge:accept', { code: joinCodeInput.trim() });
+              getSocket().emit('challenge:accept', { code: joinCodeInput.trim(), clientToken: getClientToken() });
             }}
             className="sah-btn-ghost px-3 py-2"
           >

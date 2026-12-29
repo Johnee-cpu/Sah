@@ -1,5 +1,7 @@
 import { getIdToken } from './firebase';
 
+const API_ORIGIN = (import.meta.env.VITE_API_ORIGIN || '').replace(/\/$/, '');
+
 export async function apiFetch<T = unknown>(
   path: string,
   options: RequestInit = {}
@@ -13,7 +15,8 @@ export async function apiFetch<T = unknown>(
     headers.Authorization = `Bearer ${token}`;
   }
 
-  const res = await fetch(path, {
+  const url = /^https?:\/\//.test(path) ? path : `${API_ORIGIN}${path}`;
+  const res = await fetch(url, {
     credentials: 'include',
     ...options,
     headers,

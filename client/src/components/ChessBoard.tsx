@@ -177,7 +177,7 @@ export const ChessBoard: React.FC<ChessBoardProps> = ({
       rightDragFrom.current = sq;
       return;
     }
-    if (e.button !== 0) return;
+    if (e.pointerType !== 'touch' && e.button !== 0) return;
 
     // Clear drawings on left click
     if (userArrows.length || userHighlights.size) {
@@ -226,7 +226,11 @@ export const ChessBoard: React.FC<ChessBoardProps> = ({
             x: e.clientX - rect.left,
             y: e.clientY - rect.top,
           });
-          (e.currentTarget as HTMLElement).setPointerCapture(e.pointerId);
+          try {
+            boardRef.current?.setPointerCapture(e.pointerId);
+          } catch {
+            // Mobile WebViews/Safari may throw on synthetic or cancelled pointer IDs
+          }
         }
       }
     } else {
@@ -270,6 +274,13 @@ export const ChessBoard: React.FC<ChessBoardProps> = ({
     const target = getSquareFromPoint(e.clientX, e.clientY);
     const from = dragging.from;
     setDragging(null);
+    try {
+      if (boardRef.current?.hasPointerCapture(e.pointerId)) {
+        boardRef.current.releasePointerCapture(e.pointerId);
+      }
+    } catch {
+      // ignore
+    }
     if (target && target !== from) {
       attemptMove(from, target);
     }
@@ -279,13 +290,14 @@ export const ChessBoard: React.FC<ChessBoardProps> = ({
 
   return (
     <div
-      className={`relative select-none w-full aspect-square rounded-xl overflow-hidden shadow-lg border border-[var(--border)] sah-board-surface ${className}`}
+      className={`relative select-none touch-none w-full aspect-square rounded-xl overflow-hidden shadow-lg border border-[var(--border)] sah-board-surface ${className}`}
       ref={boardRef}
       onContextMenu={(e) => e.preventDefault()}
       onPointerMove={handlePointerMove}
       onPointerUp={handlePointerUp}
-      onPointerLeave={() => {
-        if (dragging) setDragging(null);
+      onPointerCancel={() => setDragging(null)}
+      onPointerLeave={(e) => {
+        if (dragging && e.pointerType === 'mouse') setDragging(null);
       }}
     >
       {/* 8x8 Grid */}
@@ -359,7 +371,7 @@ export const ChessBoard: React.FC<ChessBoardProps> = ({
                 {/* Piece */}
                 {piece && !isBeingDragged && (
                   <div
-                    className="w-[88%] h-[88%] z-10 pointer-events-none transition-transform duration-100"
+                    className="w-[95%] h-[95%] z-10 pointer-events-none transition-transform duration-100"
                     style={{
                       transform: rotateTopPieces && piece.color === 'b' ? 'rotate(180deg)' : undefined,
                     }}
@@ -420,7 +432,7 @@ export const ChessBoard: React.FC<ChessBoardProps> = ({
       {/* Drag Ghost Piece */}
       {dragging && (
         <div
-          className="absolute pointer-events-none z-30 w-[13%] h-[13%]"
+          className="absolute pointer-events-none z-30 w-[14.5%] h-[14.5%]"
           style={{
             left: dragging.x,
             top: dragging.y,
