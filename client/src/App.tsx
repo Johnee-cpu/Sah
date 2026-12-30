@@ -116,7 +116,8 @@ const AppShell: React.FC = () => {
               ♞
             </div>
             <div className="leading-tight">
-              <div className="font-display text-xl tracking-[0.14em] text-[var(--text-on-wood)]">SAH</div>
+              <div className="font-display text-sm tracking-[0.08em] leading-tight text-[var(--text-on-wood)]">GRANDSQUARE</div>
+              <div className="font-display text-[9px] tracking-[0.18em] text-[var(--brass-bright)]">CHESS</div>
               <div className="mt-0.5 inline-flex items-center gap-1 px-1.5 py-0.5 rounded-[3px] bg-[var(--forest)] border border-[var(--brass-bright)] text-[9px] font-display text-[#F5EBD6]">
                 <span className={`w-1.5 h-1.5 rounded-full ${sfStatus === 'ready' ? 'bg-[var(--brass-bright)]' : 'bg-amber-300'}`} />
                 {sfStatus === 'ready' ? 'SF19' : 'OFFLINE'}
@@ -233,7 +234,7 @@ const AppShell: React.FC = () => {
             <div className="w-8 h-8 rounded-[4px] bg-[var(--parchment)] text-[var(--ink)] border-[1.5px] border-[var(--brass-bright)] flex items-center justify-center font-bold text-lg">
               ♞
             </div>
-            <span className="font-display text-lg tracking-[0.12em] text-[var(--text-on-wood)]">SAH</span>
+            <span className="font-display text-sm tracking-[0.1em] text-[var(--text-on-wood)]">GRANDSQUARE</span>
             <span className="px-1.5 py-0.5 rounded-[3px] text-[10px] font-display bg-[var(--forest)] text-[#F5EBD6] border border-[var(--brass-bright)]">
               SF19
             </span>

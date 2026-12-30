@@ -28,28 +28,77 @@ export const ChessPiece: React.FC<PieceProps> = ({ color, type, set = 'staunton'
 
   if (set === 'staunton' || set === 'ivory-ebony') {
     const isIvoryEbony = set === 'ivory-ebony';
-    // Carved Ivory & Stained Ebony: warm antique ivory (#F8F0DC) + #2B1D12 carved details vs glossy stained ebony (#1F1B18) + #D4B475 brass highlights
-    const sf = isIvoryEbony
-      ? (isWhite ? '#F8F0DC' : '#1F1B18')
-      : (isWhite ? '#EFE3C8' : '#2E1E14');
+    const uid = `${set}-${color}-${type}`;
+    const gradId = `sah3d-grad-${uid}`;
+    const glossId = `sah3d-gloss-${uid}`;
+    const sf = `url(#${gradId})`;
     const ss = isIvoryEbony
-      ? (isWhite ? '#2B1D12' : '#0E0B09')
-      : (isWhite ? '#2B1D12' : '#120A06');
+      ? (isWhite ? '#382515' : '#0B0806')
+      : (isWhite ? '#3A2616' : '#0F0905');
     const hi = isIvoryEbony
-      ? (isWhite ? '#8C6D46' : '#D4B475')
-      : (isWhite ? '#B5945B' : '#9B7A54');
-    const sw = isIvoryEbony ? 1.65 : 1.5;
+      ? (isWhite ? '#9A784B' : '#DFC080')
+      : (isWhite ? '#B8945C' : '#A8865E');
+    const sw = isIvoryEbony ? 1.45 : 1.35;
     return (
       <svg
         viewBox="0 0 45 45"
         className={className}
         aria-label={`${isWhite ? 'White' : 'Black'} ${type}`}
         style={{
-          filter: isIvoryEbony
-            ? 'drop-shadow(0 2px 3px rgba(0,0,0,0.45))'
-            : 'drop-shadow(0 2px 2px rgba(0,0,0,0.34))',
+          filter: 'drop-shadow(0 3px 3px rgba(0,0,0,0.52)) drop-shadow(0 1px 1px rgba(0,0,0,0.35))',
         }}
       >
+        <defs>
+          <linearGradient id={gradId} x1="15%" y1="10%" x2="88%" y2="92%">
+            {isWhite ? (
+              isIvoryEbony ? (
+                <>
+                  <stop offset="0%" stopColor="#FFFDF8" />
+                  <stop offset="32%" stopColor="#F7EBD1" />
+                  <stop offset="72%" stopColor="#DFC79C" />
+                  <stop offset="100%" stopColor="#B89662" />
+                </>
+              ) : (
+                <>
+                  <stop offset="0%" stopColor="#FCF5E5" />
+                  <stop offset="35%" stopColor="#EFE0BE" />
+                  <stop offset="75%" stopColor="#D3B686" />
+                  <stop offset="100%" stopColor="#A98552" />
+                </>
+              )
+            ) : isIvoryEbony ? (
+              <>
+                <stop offset="0%" stopColor="#5D4D42" />
+                <stop offset="28%" stopColor="#2B221D" />
+                <stop offset="70%" stopColor="#161210" />
+                <stop offset="100%" stopColor="#090706" />
+              </>
+            ) : (
+              <>
+                <stop offset="0%" stopColor="#6D4B34" />
+                <stop offset="30%" stopColor="#3B2518" />
+                <stop offset="72%" stopColor="#21130C" />
+                <stop offset="100%" stopColor="#100805" />
+              </>
+            )}
+          </linearGradient>
+          <filter id={glossId} x="-15%" y="-15%" width="130%" height="130%">
+            <feGaussianBlur in="SourceAlpha" stdDeviation="1.15" result="blur" />
+            <feSpecularLighting
+              in="blur"
+              surfaceScale="3.2"
+              specularConstant={isWhite ? '0.68' : '0.85'}
+              specularExponent="22"
+              lightingColor={isWhite ? '#FFFDF5' : '#F3D8A4'}
+              result="spec"
+            >
+              <fePointLight x="14" y="8" z="28" />
+            </feSpecularLighting>
+            <feComposite in="spec" in2="SourceAlpha" operator="in" result="specClip" />
+            <feComposite in="SourceGraphic" in2="specClip" operator="arithmetic" k1="0" k2="1" k3="0.65" k4="0" />
+          </filter>
+        </defs>
+        <g filter={`url(#${glossId})`}>
         {type === 'k' && (
           <>
             <path d="M22.5 11.6V6M20 8h5" stroke={ss} strokeWidth="2" strokeLinecap="round" />
@@ -101,6 +150,7 @@ export const ChessPiece: React.FC<PieceProps> = ({ color, type, set = 'staunton'
             <path d="M14 36.5h17" stroke={hi} strokeWidth="1.3" />
           </>
         )}
+        </g>
       </svg>
     );
   }

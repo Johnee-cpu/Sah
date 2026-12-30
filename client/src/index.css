@@ -151,6 +151,13 @@ body,
   overflow-anchor: none;
 }
 
+input,
+select,
+textarea,
+option {
+  font-family: 'Crimson Pro', Georgia, 'Times New Roman', serif;
+}
+
 .sah-stable-scroll {
   overflow-anchor: none;
   scrollbar-gutter: stable;
@@ -164,7 +171,8 @@ body,
   font-weight: 700;
 }
 
-.font-body {
+.font-body,
+.font-sans {
   font-family: 'Crimson Pro', Georgia, serif;
   line-height: 1.35;
 }
@@ -379,3 +387,52 @@ body,
   opacity: 0;
   animation: sahFadeUp 0.7s ease 1.3s forwards;
 }
+
+/* 3D Tactile Woodgrain & Satin-Gloss Chessboard Squares */
+.sah-board-surface > div > div {
+  background-image:
+    repeating-linear-gradient(
+      90deg,
+      rgba(255, 255, 255, 0.03) 0px,
+      rgba(255, 255, 255, 0.03) 2px,
+      rgba(0, 0, 0, 0.025) 2px,
+      rgba(0, 0, 0, 0.025) 6px
+    ),
+    linear-gradient(135deg, rgba(255, 255, 255, 0.13) 0%, transparent 48%, rgba(0, 0, 0, 0.14) 100%);
+  box-shadow:
+    inset 1px 1px 0 rgba(255, 255, 255, 0.18),
+    inset -1px -1px 2px rgba(0, 0, 0, 0.2);
+}
+
+[data-theme="high-contrast"] .sah-board-surface > div > div {
+  background-image: none;
+  box-shadow: none;
+}
+
+/* Soft circular studio light glow gliding across the splash screen */
+@keyframes sahLightSweep {
+  0% {
+    transform: translate(-45%, -14%) scale(0.92);
+    opacity: 0;
+  }
+  18% {
+    opacity: 0.95;
+  }
+  50% {
+    transform: translate(0%, 2%) scale(1.08);
+    opacity: 1;
+  }
+  82% {
+    opacity: 0.9;
+  }
+  100% {
+    transform: translate(45%, 14%) scale(0.94);
+    opacity: 0;
+  }
+}
+
+.sah-light-sweep {
+  animation: sahLightSweep 3.2s ease-in-out 0.2s infinite;
+}
+
+

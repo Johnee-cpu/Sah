@@ -1384,15 +1384,15 @@ export const PlayPage: React.FC = () => {
             )}
 
             {/* Move List */}
-            <div className="max-h-56 overflow-y-auto rounded-xl bg-[var(--bg)] border border-[var(--border-subtle)] p-2.5 font-mono-num text-xs space-y-1">
+            <div className="max-h-56 overflow-y-auto rounded-[4px] bg-[var(--parchment-alt)] border border-[var(--brass)] p-2.5 sah-clock text-xs text-[var(--ink)] space-y-1">
               {movePairs.length === 0 ? (
-                <div className="text-[var(--fg-muted)] text-center py-6 font-sans">{t.play.movesAppearHere}</div>
+                <div className="text-[var(--ink-muted)] text-center py-6 font-body">{t.play.movesAppearHere}</div>
               ) : (
                 movePairs.map((p) => (
-                  <div key={p.num} className="grid grid-cols-12 gap-1 px-1.5 py-0.5 rounded hover:bg-[var(--card)]">
-                    <span className="col-span-2 text-[var(--fg-muted)]">{p.num}.</span>
-                    <span className="col-span-5 font-medium">{p.w}</span>
-                    <span className="col-span-5 font-medium text-[var(--fg-muted)]">{p.b ?? ''}</span>
+                  <div key={p.num} className="grid grid-cols-12 gap-1 px-1.5 py-0.5 rounded-[3px] hover:bg-[var(--parchment)]">
+                    <span className="col-span-2 text-[var(--ink-muted)]">{p.num}.</span>
+                    <span className="col-span-5 font-semibold text-[var(--ink)]">{p.w}</span>
+                    <span className="col-span-5 font-semibold text-[var(--ink-muted)]">{p.b ?? ''}</span>
                   </div>
                 ))
               )}

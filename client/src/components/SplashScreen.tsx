@@ -1,120 +1,147 @@
 import React, { useEffect, useState } from 'react';
-import { stockfishClient } from '../lib/stockfishWorker';
-import { useApp } from '../lib/store';
-import { getPack } from '../lib/i18n';
 
 interface SplashScreenProps {
   onDone: () => void;
+  durationMs?: number;
 }
 
-const DURATION_MS = 5000;
-
-export const SplashScreen: React.FC<SplashScreenProps> = ({ onDone }) => {
-  const { settings } = useApp();
-  const t = getPack(settings.language);
-  const [elapsedMs, setElapsedMs] = useState(0);
-  const [canSkip, setCanSkip] = useState(false);
+export const SplashScreen: React.FC<SplashScreenProps> = ({ onDone, durationMs = 3800 }) => {
+  const [elapsed, setElapsed] = useState(0);
   const [fading, setFading] = useState(false);
 
   useEffect(() => {
-    stockfishClient.init().catch(() => {});
-
     const start = performance.now();
-    const tick = setInterval(() => {
-      const ms = Math.min(DURATION_MS, performance.now() - start);
-      setElapsedMs(ms);
-      if (ms >= 1500) setCanSkip(true);
-      if (ms >= DURATION_MS) {
-        clearInterval(tick);
-        setFading(true);
-        setTimeout(onDone, 360);
+    const id = setInterval(() => {
+      const e = performance.now() - start;
+      setElapsed(Math.min(e, durationMs));
+      if (e >= durationMs - 350) setFading(true);
+      if (e >= durationMs) {
+        clearInterval(id);
+        onDone();
       }
-    }, 60);
+    }, 50);
+    return () => clearInterval(id);
+  }, [durationMs, onDone]);
 
-    return () => clearInterval(tick);
-  }, [onDone]);
-
-  const progressPct = Math.min(100, (elapsedMs / DURATION_MS) * 100);
-  const sec = (elapsedMs / 1000).toFixed(1);
-  const statusText =
-    elapsedMs < 1600
-      ? t.splash.crafting
-      : elapsedMs < 3600
-        ? t.splash.warming
-        : t.splash.ready;
+  const pct = Math.min(100, Math.round((elapsed / durationMs) * 100));
 
   return (
     <div
-      className={`fixed inset-0 z-[100] sah-wood-bg p-4 sm:p-6 flex items-stretch justify-stretch overflow-hidden transition-opacity duration-300 ${
-        fading ? 'opacity-0 pointer-events-none' : 'opacity-100'
+      onClick={onDone}
+      role="dialog"
+      aria-label="GrandSquare Chess Loading"
+      className={`fixed inset-0 z-50 flex flex-col items-center justify-center overflow-hidden text-[var(--text-on-wood)] select-none cursor-pointer transition-opacity duration-350 ${
+        fading ? 'opacity-0' : 'opacity-100'
       }`}
-      role="status"
-      aria-label="Sah Chess loading splash screen"
+      style={{
+        backgroundColor: '#23150D',
+        backgroundImage: `radial-gradient(ellipse 68% 62% at 50% 42%, rgba(212, 165, 95, 0.16) 0%, rgba(35, 21, 13, 0.12) 55%, rgba(12, 6, 3, 0.72) 100%), url('/assets/walnut-splash-bg.jpg')`,
+        backgroundSize: 'cover',
+        backgroundPosition: 'center',
+      }}
     >
-      {/* 1.5px Brass Perimeter Frame */}
-      <div className="relative flex-1 flex flex-col items-center justify-between py-8 px-6 border-[1.5px] border-[var(--brass)] rounded-[4px] shadow-[inset_0_0_0_4px_var(--wood-deep),inset_0_0_0_5px_rgba(181,148,91,0.4)]">
-        {/* Top Badge + Skip */}
-        <div className="relative z-10 w-full max-w-md flex items-center justify-between">
-          <div className="inline-flex items-center gap-2 px-3 py-1 rounded-[4px] bg-[var(--forest)] border-[1.5px] border-[var(--brass-bright)] text-[11px] font-display text-[#F5EBD6]">
-            <span className="w-1.5 h-1.5 rounded-full bg-[var(--brass-bright)] animate-pulse" />
+      {/* Soft Circular Studio Light Glow Gliding Across the Screen */}
+      <div
+        className="pointer-events-none fixed inset-0 z-20 flex items-center justify-center overflow-hidden"
+        aria-hidden="true"
+      >
+        <div
+          className="sah-light-sweep w-[62vmin] h-[62vmin] rounded-full"
+          style={{
+            background:
+              'radial-gradient(circle, rgba(255, 242, 204, 0.34) 0%, rgba(235, 194, 120, 0.17) 38%, rgba(212, 165, 95, 0.05) 65%, transparent 78%)',
+            filter: 'blur(24px)',
+          }}
+        />
+      </div>
+
+      {/* Double-ruled antique brass perimeter frame with corner notches */}
+      <div className="pointer-events-none fixed inset-3 sm:inset-5 z-10 border-[1.5px] border-[var(--brass)] rounded-[2px]">
+        <div className="absolute inset-[4px] border border-[var(--brass)]/55 rounded-[1px]" />
+        <div className="absolute -top-[1px] -left-[1px] w-3.5 h-3.5 border-r border-b border-[var(--brass-bright)] bg-[#23150D]/80" />
+        <div className="absolute -top-[1px] -right-[1px] w-3.5 h-3.5 border-l border-b border-[var(--brass-bright)] bg-[#23150D]/80" />
+        <div className="absolute -bottom-[1px] -left-[1px] w-3.5 h-3.5 border-r border-t border-[var(--brass-bright)] bg-[#23150D]/80" />
+        <div className="absolute -bottom-[1px] -right-[1px] w-3.5 h-3.5 border-l border-t border-[var(--brass-bright)] bg-[#23150D]/80" />
+      </div>
+
+      {/* Main Centered Stack */}
+      <div className="relative z-10 flex flex-col items-center text-center px-6 max-w-2xl w-full">
+        {/* Large Ornate Brass Baroque Knight Medallion */}
+        <img
+          src="/assets/grandsquare-medallion.png"
+          alt="GrandSquare Chess Medallion"
+          className="w-56 h-56 sm:w-72 sm:h-72 object-contain drop-shadow-[0_16px_32px_rgba(0,0,0,0.75)] mb-1"
+        />
+
+        {/* Large Embossed Metallic Gold Title */}
+        <h1
+          className="font-display text-4xl sm:text-6xl font-bold tracking-[0.12em] leading-none"
+          style={{
+            background: 'linear-gradient(180deg, #FFF0C2 0%, #E0BE78 46%, #A37B39 100%)',
+            WebkitBackgroundClip: 'text',
+            WebkitTextFillColor: 'transparent',
+            filter: 'drop-shadow(0 4px 6px rgba(0,0,0,0.75))',
+          }}
+        >
+          GRANDSQUARE
+        </h1>
+        <div
+          className="font-display text-sm sm:text-lg font-bold tracking-[0.42em] mt-1 mb-4"
+          style={{
+            background: 'linear-gradient(180deg, #F8E3AA 0%, #C99F52 100%)',
+            WebkitBackgroundClip: 'text',
+            WebkitTextFillColor: 'transparent',
+            filter: 'drop-shadow(0 2px 4px rgba(0,0,0,0.7))',
+          }}
+        >
+          CHESS
+        </div>
+
+        {/* Centered Forest-Green Brass-Bordered Badge */}
+        <div className="inline-flex items-center gap-2.5 px-5 py-2 rounded-[4px] bg-[var(--forest)] border-[1.5px] border-[var(--brass-bright)] shadow-[0_4px_14px_rgba(0,0,0,0.55)] mb-4">
+          <span className="w-1.5 h-1.5 rounded-full bg-[var(--brass-bright)]" />
+          <span className="font-display text-xs sm:text-sm tracking-[0.14em] text-[#F5EBD6]">
             STOCKFISH 19 &amp; MAIA
-          </div>
-          {canSkip && (
-            <button
-              onClick={() => {
-                setFading(true);
-                setTimeout(onDone, 220);
-              }}
-              className="sah-btn px-3 py-1 text-xs"
-            >
-              {t.splash.skip}
-            </button>
-          )}
+          </span>
+          <span className="w-1.5 h-1.5 rounded-full bg-[var(--brass-bright)]" />
         </div>
 
-        {/* Center Brass-and-Parchment Knight Medallion */}
-        <div className="relative z-10 flex flex-col items-center text-center">
-          <div className="relative w-36 h-36 flex items-center justify-center">
-            <div className="relative w-32 h-32 rounded-[4px] bg-[var(--parchment)] border-[2px] border-[var(--brass-bright)] shadow-[inset_0_0_0_4px_var(--parchment),inset_0_0_0_5.5px_rgba(181,148,91,0.65),0_8px_24px_rgba(0,0,0,0.55)] flex items-center justify-center">
-              <svg viewBox="0 0 100 100" className="w-24 h-24">
-                <path className="sah-crown-drop" d="M35 22 L41 13 L50 19 L59 13 L65 22 Z" fill="#B5945B" />
-                <path
-                  className="sah-knight-draw"
-                  d="M30 82 L72 82 L70 72 C67 56 68 42 59 33 C54 28 45 27 38 30 L34 26 L33 34 C28 38 25 45 26 51 C28 54 33 54 38 51 L43 48 C41 56 35 63 31 72 Z"
-                  fill="rgba(30, 70, 50, 0.14)"
-                  stroke="#1E1915"
-                  strokeWidth="3.2"
-                  strokeLinecap="round"
-                  strokeLinejoin="round"
-                />
-                <circle className="sah-crown-drop" cx="41" cy="39" r="2.4" fill="#1E4632" />
-              </svg>
-            </div>
-          </div>
+        {/* Club Subtitle */}
+        <p className="font-display text-xs sm:text-sm tracking-[0.16em] text-[#F5EBD6]/95 leading-relaxed mb-7 drop-shadow-[0_2px_4px_rgba(0,0,0,0.6)]">
+          THE CHESS CLUB IN YOUR POCKET
+          <br />
+          <span className="text-[#DFC9A4]">CLASSIC COMPUTER CHESS</span>
+        </p>
 
-          <div className="mt-6 sah-fade-up">
-            <div className="font-display text-5xl sm:text-6xl tracking-[0.26em] text-[var(--text-on-wood)]">SAH</div>
-            <div className="font-display text-xs tracking-[0.22em] text-[var(--brass-bright)] mt-2">
-              {t.splash.tagline}
-            </div>
+        {/* Riveted Brass Progress Bar */}
+        <div className="w-full max-w-md space-y-2">
+          <div className="font-display text-[11px] sm:text-xs tracking-[0.22em] text-[#DFC9A4]">
+            LOADING...
           </div>
-          <p className="font-body text-sm text-[var(--text-muted-wood)] mt-3 max-w-sm leading-relaxed">
-            {t.splash.features}
-          </p>
-        </div>
-
-        {/* Brass-Framed Loading Bar */}
-        <div className="relative z-10 w-full max-w-md space-y-2">
-          <div className="flex items-center justify-between text-xs font-mono-num text-[var(--text-muted-wood)]">
-            <span className="font-body">{statusText}</span>
-            <span>{sec}s / 5.0s</span>
-          </div>
-          <div className="h-2.5 w-full rounded-[4px] bg-[var(--parchment-alt)] border-[1.5px] border-[var(--brass)] overflow-hidden p-[1px]">
+          <div className="relative h-4 rounded-full bg-[#1A0F09]/90 border-[1.5px] border-[var(--brass-bright)] p-[2.5px] shadow-[inset_0_2px_5px_rgba(0,0,0,0.8),0_3px_10px_rgba(0,0,0,0.6)]">
             <div
-              className="h-full rounded-[2px] bg-[var(--forest)] transition-[width] duration-75"
-              style={{ width: `${progressPct}%` }}
+              className="h-full rounded-full transition-all duration-75"
+              style={{
+                width: `${pct}%`,
+                background: 'linear-gradient(180deg, #FAE3A7 0%, #CFA352 55%, #8F6B2D 100%)',
+                boxShadow: '0 0 12px rgba(212, 180, 117, 0.65)',
+              }}
             />
           </div>
+          <div className="font-display text-[11px] sm:text-xs tracking-[0.16em] text-[#DFC9A4]">
+            {pct < 45
+              ? 'INITIALIZING CHESS ENGINE...'
+              : pct < 85
+                ? 'PREPARING BOARD & PIECES...'
+                : 'READY TO PLAY'}
+          </div>
+        </div>
+
+        {/* Footer */}
+        <div className="mt-6 font-display text-[10px] tracking-[0.18em] text-[#C6B293]/85 leading-relaxed">
+          EST. 2024 • GRANDSQUARE CHESS
+          <br />
+          POWERED BY STOCKFISH &amp; MAIA
         </div>
       </div>
     </div>

@@ -333,14 +333,20 @@ export const ChessBoard: React.FC<ChessBoardProps> = ({
 
   return (
     <div
-      className={`p-2 rounded-[4px] border-[1.5px] border-[var(--brass)] shadow-[0_4px_14px_rgba(0,0,0,0.5)] ${className}`}
+      className={`p-2.5 rounded-[5px] border-[1.5px] border-[var(--brass)] ${className}`}
       style={{
         backgroundColor: 'var(--wood-bezel)',
-        boxShadow: 'inset 0 0 0 1px rgba(212, 180, 117, 0.35), 0 4px 14px rgba(0, 0, 0, 0.5)',
+        backgroundImage:
+          'repeating-linear-gradient(90deg, rgba(255,255,255,0.03) 0px, rgba(255,255,255,0.03) 2px, transparent 2px, transparent 7px), linear-gradient(145deg, rgba(255,235,195,0.14) 0%, transparent 40%, rgba(0,0,0,0.32) 100%)',
+        boxShadow:
+          'inset 0 1px 1px rgba(255, 238, 200, 0.35), inset 0 -2px 4px rgba(0, 0, 0, 0.5), 0 12px 28px rgba(0, 0, 0, 0.6)',
       }}
     >
       <div
-        className="relative select-none touch-none w-full aspect-square rounded-[2px] overflow-hidden border border-[var(--brass)] sah-board-surface"
+        className="relative select-none touch-none w-full aspect-square rounded-[2px] overflow-hidden border-[1.5px] border-[var(--brass)] sah-board-surface"
+        style={{
+          boxShadow: 'inset 0 2px 6px rgba(0, 0, 0, 0.45)',
+        }}
         ref={boardRef}
         tabIndex={interactive ? 0 : -1}
         role="grid"

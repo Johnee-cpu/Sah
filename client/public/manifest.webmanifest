@@ -1,11 +1,11 @@
 {
-  "name": "Sah — Chess Platform",
-  "short_name": "Sah",
-  "description": "Play live chess, solve unlimited puzzles, analyze with local engine & Coach notes.",
+  "name": "GrandSquare Chess",
+  "short_name": "GrandSquare",
+  "description": "Play live chess, solve unlimited puzzles, analyze with local Stockfish 19 & Maia bots.",
   "start_url": "/",
   "display": "standalone",
-  "background_color": "#0b0f14",
-  "theme_color": "#10b981",
+  "background_color": "#23150D",
+  "theme_color": "#23150D",
   "icons": [
     {
       "src": "/icon.svg",
