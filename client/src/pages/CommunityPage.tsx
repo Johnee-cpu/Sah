@@ -93,8 +93,10 @@ export const CommunityPage: React.FC = () => {
     <div className="max-w-5xl mx-auto space-y-5">
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
-          <h1 className="text-2xl font-extrabold flex items-center gap-2"><Users size={22} className="text-[var(--accent)]" /> {t.community.title}</h1>
-          <p className="text-xs text-[var(--fg-muted)]">{t.community.subtitle}</p>
+          <h1 className="font-display text-2xl font-bold tracking-wider uppercase text-[var(--text-on-wood)] flex items-center gap-2">
+            <Users size={22} className="text-[var(--brass-bright)]" /> {t.community.title}
+          </h1>
+          <p className="font-body text-sm text-[var(--text-muted-wood)]">{t.community.subtitle}</p>
         </div>
 
         <div className="flex flex-wrap gap-1.5 text-xs">
@@ -109,10 +111,8 @@ export const CommunityPage: React.FC = () => {
               <button
                 key={tab.id}
                 onClick={() => setSub(tab.id as SocialTab)}
-                className={`px-3 py-1.5 rounded-xl border flex items-center gap-1.5 font-medium cursor-pointer ${
-                  sub === tab.id
-                    ? 'bg-[var(--accent)] text-[var(--accent-fg)] border-[var(--accent)]'
-                    : 'bg-[var(--card)] border-[var(--border)]'
+                className={`px-3 py-1.5 flex items-center gap-1.5 cursor-pointer ${
+                  sub === tab.id ? 'sah-btn-active' : 'sah-btn'
                 }`}
               >
                 <Icon size={13} /> {tab.label}

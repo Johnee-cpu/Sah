@@ -1165,23 +1165,23 @@ export const PlayPage: React.FC = () => {
           {/* Opponent Bar + Captured Pieces & Material Advantage */}
           <div className="flex items-center justify-between gap-2 px-1 max-w-[min(660px,calc(100vh-205px))] mx-auto w-full min-h-[36px]">
             <div className="flex items-center gap-2 min-w-0 flex-wrap">
-              <span className="font-semibold text-sm truncate">{topLabel}</span>
+              <span className="font-display font-bold text-sm tracking-wide text-[var(--text-on-wood)] truncate">{topLabel}</span>
               {topCaptured && (
-                <span className="text-xs text-[var(--fg-muted)] tracking-tighter">
+                <span className="text-xs text-[var(--text-muted-wood)] tracking-tighter">
                   {topCaptured}
                 </span>
               )}
               {topAdv > 0 && (
-                <span className="px-1.5 py-0.5 rounded-md bg-emerald-500/20 text-emerald-400 font-mono-num font-bold text-[11px]">
+                <span className="px-1.5 py-0.5 rounded-[4px] bg-[var(--forest)] text-[#F5EBD6] border border-[var(--brass-bright)] sah-clock font-bold text-[11px]">
                   +{topAdv}
                 </span>
               )}
               {botThinking && mode === 'bot' && (
-                <span className="text-[11px] px-2 py-0.5 rounded-full bg-emerald-500/15 text-emerald-400 animate-pulse">
+                <span className="text-[11px] px-2 py-0.5 rounded-[4px] bg-[var(--forest)] text-[#F5EBD6] border border-[var(--brass-bright)] animate-pulse">
                   {t.play.thinking}
                 </span>
               )}
-              {opening && <span className="hidden sm:inline text-xs text-[var(--fg-muted)] truncate">• {opening.name}</span>}
+              {opening && <span className="hidden sm:inline font-body text-xs text-[var(--text-muted-wood)] truncate">• {opening.name}</span>}
             </div>
             <ClockWidget
               ms={topColor === 'w' ? whiteMs : blackMs}
@@ -1214,19 +1214,19 @@ export const PlayPage: React.FC = () => {
           {/* Bottom Player Bar + Captured Pieces & Material Advantage */}
           <div className="flex items-center justify-between gap-2 px-1 max-w-[min(660px,calc(100vh-205px))] mx-auto w-full min-h-[36px]">
             <div className="flex items-center gap-2 min-w-0 flex-wrap">
-              <span className="font-semibold text-sm truncate">{bottomLabel}</span>
+              <span className="font-display font-bold text-sm tracking-wide text-[var(--text-on-wood)] truncate">{bottomLabel}</span>
               {bottomCaptured && (
-                <span className="text-xs text-[var(--fg-muted)] tracking-tighter">
+                <span className="text-xs text-[var(--text-muted-wood)] tracking-tighter">
                   {bottomCaptured}
                 </span>
               )}
               {bottomAdv > 0 && (
-                <span className="px-1.5 py-0.5 rounded-md bg-emerald-500/20 text-emerald-400 font-mono-num font-bold text-[11px]">
+                <span className="px-1.5 py-0.5 rounded-[4px] bg-[var(--forest)] text-[#F5EBD6] border border-[var(--brass-bright)] sah-clock font-bold text-[11px]">
                   +{bottomAdv}
                 </span>
               )}
               {premoves.length > 0 && (
-                <span className="text-[11px] px-2 py-0.5 rounded-full bg-emerald-500/20 text-emerald-400">
+                <span className="text-[11px] px-2 py-0.5 rounded-[4px] bg-[var(--forest)] text-[#F5EBD6] border border-[var(--brass-bright)]">
                   {premoves.length} {t.play.premovesLabel}
                 </span>
               )}
@@ -1520,8 +1520,8 @@ export const PlayPage: React.FC = () => {
       {/* Top Hero */}
       <div className="flex flex-col sm:flex-row sm:items-end sm:justify-between gap-3">
         <div>
-          <h1 className="text-2xl sm:text-3xl font-extrabold tracking-tight">{t.play.title}</h1>
-          <p className="text-sm text-[var(--fg-muted)] mt-0.5">{t.play.subtitle}</p>
+          <h1 className="font-display text-2xl sm:text-3xl font-bold tracking-wider uppercase text-[var(--text-on-wood)]">{t.play.title}</h1>
+          <p className="font-body text-sm text-[var(--text-muted-wood)] mt-0.5">{t.play.subtitle}</p>
         </div>
         {/* Variant Selector */}
         <div className="flex flex-wrap items-center gap-2 text-xs">
@@ -1529,10 +1529,8 @@ export const PlayPage: React.FC = () => {
             <button
               key={v.id}
               onClick={() => setSelectedVariant(v.id)}
-              className={`px-3 py-1.5 rounded-full border font-medium transition cursor-pointer ${
-                selectedVariant === v.id
-                  ? 'bg-[var(--accent)] text-[var(--accent-fg)] border-[var(--accent)]'
-                  : 'bg-[var(--card)] text-[var(--fg)] border-[var(--border)] hover:bg-[var(--card-hover)]'
+              className={`px-3 py-1.5 transition cursor-pointer ${
+                selectedVariant === v.id ? 'sah-btn-active' : 'sah-btn'
               }`}
             >
               {v.shortName}
@@ -1543,15 +1541,13 @@ export const PlayPage: React.FC = () => {
 
       {selectedVariant === 'odds' && (
         <div className="sah-card p-3.5 flex flex-wrap items-center gap-2 text-xs">
-          <span className="font-semibold text-[var(--gold)] mr-1">{t.play.handicap}</span>
+          <span className="font-display font-bold uppercase tracking-wider text-[var(--forest)] mr-1">{t.play.handicap}</span>
           {ODDS_OPTIONS.map((o) => (
             <button
               key={o.id}
               onClick={() => setOddsHandicap(o.id)}
-              className={`px-2.5 py-1 rounded-lg border cursor-pointer ${
-                oddsHandicap === o.id
-                  ? 'bg-[var(--accent)] text-[var(--accent-fg)] border-[var(--accent)]'
-                  : 'bg-[var(--bg-elev)] border-[var(--border)] text-[var(--fg-muted)]'
+              className={`px-2.5 py-1 cursor-pointer ${
+                oddsHandicap === o.id ? 'sah-btn-active' : 'sah-btn'
               }`}
             >
               {o.label}
@@ -1563,11 +1559,11 @@ export const PlayPage: React.FC = () => {
       {/* Quick Pair Grid */}
       <section className="space-y-3">
         <div className="flex items-center justify-between">
-          <h2 className="text-xs font-bold uppercase tracking-wider text-[var(--fg-muted)]">{t.play.quickPair}</h2>
+          <h2 className="font-display text-xs font-bold uppercase tracking-widest text-[var(--text-muted-wood)]">{t.play.quickPair}</h2>
           {queueing && (
             <button
               onClick={() => { getSocket().emit('queue:leave'); setQueueing(false); }}
-              className="text-xs text-[var(--danger)] font-medium cursor-pointer"
+              className="sah-btn px-2.5 py-1 text-xs text-[var(--danger)] font-medium cursor-pointer"
             >
               {t.play.cancelSearch}
             </button>
@@ -1579,14 +1575,12 @@ export const PlayPage: React.FC = () => {
             <button
               key={tc.label}
               onClick={() => joinQuickPair(tc)}
-              className={`p-3.5 rounded-2xl border text-center transition cursor-pointer flex flex-col items-center justify-center gap-0.5 ${
-                selectedTc.label === tc.label
-                  ? 'bg-[var(--card-hover)] border-[var(--accent)]'
-                  : 'bg-[var(--card)] border-[var(--border)] hover:bg-[var(--card-hover)]'
+              className={`p-3.5 text-center transition cursor-pointer flex flex-col items-center justify-center gap-0.5 ${
+                selectedTc.label === tc.label ? 'sah-btn-active' : 'sah-btn'
               }`}
             >
-              <span className="font-mono-num text-lg font-extrabold text-[var(--fg)]">{tc.label}</span>
-              <span className="text-[11px] capitalize text-[var(--fg-muted)]">{tc.timeClass}</span>
+              <span className="sah-clock text-lg font-extrabold">{tc.label}</span>
+              <span className="font-body text-[11px] capitalize opacity-80">{tc.timeClass}</span>
             </button>
           ))}
         </div>

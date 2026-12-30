@@ -8,6 +8,7 @@ import type {
   ThemeMode,
   TierId,
   UserPublic,
+  WoodThemeId,
 } from '@sah/shared';
 import { apiFetch } from './api';
 import { ensureAudioUnlocked } from './audio';
@@ -17,6 +18,7 @@ import { getClientToken, getSocket } from './socket';
 
 export interface AppSettings {
   theme: ThemeMode;
+  woodTheme: WoodThemeId;
   boardPalette: BoardPalette;
   pieceSet: PieceSetId;
   moveInput: MoveInputMode;
@@ -35,7 +37,8 @@ export interface AppSettings {
 
 const DEFAULT_SETTINGS: AppSettings = {
   theme: 'dark',
-  boardPalette: 'emerald',
+  woodTheme: 'walnut',
+  boardPalette: 'wood',
   pieceSet: 'staunton',
   moveInput: 'both',
   premoves: true,
@@ -148,20 +151,30 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
   }, []);
 
   useEffect(() => {
+    const woodTheme = settings.woodTheme || 'walnut';
     document.documentElement.setAttribute('data-theme', settings.theme);
+    document.documentElement.setAttribute('data-wood-theme', woodTheme);
     document.documentElement.setAttribute('lang', settings.language);
+    try {
+      localStorage.setItem('sah_wood_theme', woodTheme);
+    } catch {
+      // ignore
+    }
+    const woodColors: Record<WoodThemeId, string> = {
+      walnut: '#23150D',
+      oak: '#5E3A18',
+      maple: '#C2A47C',
+      ebony: '#141312',
+      mahogany: '#3B1410',
+    };
     const meta = document.querySelector('meta[name="theme-color"]');
     if (meta) {
       meta.setAttribute(
         'content',
-        settings.theme === 'amoled' || settings.theme === 'high-contrast'
-          ? '#000000'
-          : settings.theme === 'light'
-            ? '#f4f1ea'
-            : '#080c11'
+        settings.theme === 'high-contrast' ? '#000000' : woodColors[woodTheme] || '#23150D'
       );
     }
-  }, [settings.theme, settings.language]);
+  }, [settings.theme, settings.woodTheme, settings.language]);
 
   const refreshUser = useCallback(async () => {
     if (!auth.currentUser) {

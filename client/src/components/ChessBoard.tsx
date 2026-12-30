@@ -32,11 +32,12 @@ interface ChessBoardProps {
 }
 
 const PALETTES: Record<BoardPalette, { light: string; dark: string; lightLabel: string; darkLabel: string }> = {
+  wood:     { light: 'var(--board-light)', dark: 'var(--board-dark)', lightLabel: 'var(--board-dark)', darkLabel: 'var(--board-light)' },
   emerald:  { light: '#eaeed8', dark: '#4f7c5f', lightLabel: '#4f7c5f', darkLabel: '#eaeed8' },
-  walnut:   { light: '#f0d9b5', dark: '#9c6e44', lightLabel: '#9c6e44', darkLabel: '#f0d9b5' },
+  walnut:   { light: '#E6D5B8', dark: '#7A4B2A', lightLabel: '#7A4B2A', darkLabel: '#E6D5B8' },
   slate:    { light: '#dee3ea', dark: '#5b6c82', lightLabel: '#5b6c82', darkLabel: '#dee3ea' },
   ice:      { light: '#e8f1f8', dark: '#4d7ea8', lightLabel: '#4d7ea8', darkLabel: '#e8f1f8' },
-  mahogany: { light: '#f3e1cc', dark: '#7c4036', lightLabel: '#7c4036', darkLabel: '#f3e1cc' },
+  mahogany: { light: '#EFE0C9', dark: '#78281F', lightLabel: '#78281F', darkLabel: '#EFE0C9' },
   'high-contrast': { light: '#ffffff', dark: '#1f2937', lightLabel: '#000000', darkLabel: '#ffd700' },
 };
 
@@ -49,8 +50,8 @@ export const ChessBoard: React.FC<ChessBoardProps> = ({
   onMove,
   interactive = true,
   allowedColor = 'both',
-  palette = 'emerald',
-  pieceSet = 'modern',
+  palette = 'wood',
+  pieceSet = 'staunton',
   moveInput = 'both',
   showCoordinates = true,
   showLegalMoves = true,
@@ -77,7 +78,7 @@ export const ChessBoard: React.FC<ChessBoardProps> = ({
   const [userHighlights, setUserHighlights] = useState<Set<string>>(new Set());
   const rightDragFrom = useRef<Square | null>(null);
 
-  const pal = PALETTES[palette] ?? PALETTES.emerald;
+  const pal = PALETTES[palette] ?? PALETTES.wood;
 
   const { chess, boardMap, kingInCheckSquare } = useMemo(() => {
     let c: Chess;
@@ -332,20 +333,27 @@ export const ChessBoard: React.FC<ChessBoardProps> = ({
 
   return (
     <div
-      className={`relative select-none touch-none w-full aspect-square rounded-xl overflow-hidden shadow-lg border border-[var(--border)] sah-board-surface ${className}`}
-      ref={boardRef}
-      tabIndex={interactive ? 0 : -1}
-      role="grid"
-      aria-label="Chess board — use arrow keys to move focus and Enter to select or move a piece"
-      onKeyDown={handleBoardKeyDown}
-      onContextMenu={(e) => e.preventDefault()}
-      onPointerMove={handlePointerMove}
-      onPointerUp={handlePointerUp}
-      onPointerCancel={() => setDragging(null)}
-      onPointerLeave={(e) => {
-        if (dragging && e.pointerType === 'mouse') setDragging(null);
+      className={`p-2 rounded-[4px] border-[1.5px] border-[var(--brass)] shadow-[0_4px_14px_rgba(0,0,0,0.5)] ${className}`}
+      style={{
+        backgroundColor: 'var(--wood-bezel)',
+        boxShadow: 'inset 0 0 0 1px rgba(212, 180, 117, 0.35), 0 4px 14px rgba(0, 0, 0, 0.5)',
       }}
     >
+      <div
+        className="relative select-none touch-none w-full aspect-square rounded-[2px] overflow-hidden border border-[var(--brass)] sah-board-surface"
+        ref={boardRef}
+        tabIndex={interactive ? 0 : -1}
+        role="grid"
+        aria-label="Chess board — use arrow keys to move focus and Enter to select or move a piece"
+        onKeyDown={handleBoardKeyDown}
+        onContextMenu={(e) => e.preventDefault()}
+        onPointerMove={handlePointerMove}
+        onPointerUp={handlePointerUp}
+        onPointerCancel={() => setDragging(null)}
+        onPointerLeave={(e) => {
+          if (dragging && e.pointerType === 'mouse') setDragging(null);
+        }}
+      >
       {/* 8x8 Grid */}
       <div className="grid grid-cols-8 grid-rows-8 w-full h-full">
         {displayRanks.map((rank, rIdx) =>
@@ -366,15 +374,18 @@ export const ChessBoard: React.FC<ChessBoardProps> = ({
             let bg = isLight ? pal.light : pal.dark;
             const overlayStyle: React.CSSProperties = {};
             if (isCheck) {
-              overlayStyle.background = 'radial-gradient(circle, rgba(239,68,68,0.88) 0%, rgba(185,28,28,0.45) 70%, transparent 100%)';
+              overlayStyle.background = 'radial-gradient(circle, rgba(185,28,28,0.88) 0%, rgba(127,29,29,0.48) 70%, transparent 100%)';
             } else if (isPremoveSq) {
-              overlayStyle.background = 'rgba(16, 185, 129, 0.42)';
+              overlayStyle.background = 'rgba(30, 70, 50, 0.55)';
+              overlayStyle.boxShadow = 'inset 0 0 0 1.5px #D4B475';
             } else if (isSel) {
-              overlayStyle.background = 'rgba(234, 179, 8, 0.45)';
+              overlayStyle.background = 'rgba(212, 180, 117, 0.48)';
+              overlayStyle.boxShadow = 'inset 0 0 0 2px #D4B475';
             } else if (isLast) {
-              overlayStyle.background = 'rgba(234, 179, 8, 0.28)';
+              overlayStyle.background = 'rgba(30, 70, 50, 0.55)';
+              overlayStyle.boxShadow = 'inset 0 0 0 1.5px #D4B475';
             } else if (isUserHl) {
-              overlayStyle.background = 'rgba(249, 115, 22, 0.45)';
+              overlayStyle.background = 'rgba(181, 148, 91, 0.5)';
             } else if (customHl) {
               overlayStyle.background = customHl;
             }
@@ -389,16 +400,16 @@ export const ChessBoard: React.FC<ChessBoardProps> = ({
                 className="relative flex items-center justify-center cursor-pointer"
                 style={{
                   backgroundColor: bg,
-                  outline: isFocused ? '3px solid #ffd700' : undefined,
+                  outline: isFocused ? '3px solid #D4B475' : undefined,
                   outlineOffset: isFocused ? '-3px' : undefined,
                 }}
               >
                 <div className="absolute inset-0 pointer-events-none" style={overlayStyle} />
 
-                {/* Coordinates */}
+                {/* Cinzel 10px Coordinates */}
                 {showCoordinates && fIdx === 0 && (
                   <span
-                    className="absolute top-0.5 left-1 text-[10px] font-bold leading-none pointer-events-none"
+                    className="font-display absolute top-0.5 left-1 text-[10px] font-bold leading-none pointer-events-none"
                     style={{ color: isLight ? pal.lightLabel : pal.darkLabel }}
                   >
                     {rank}
@@ -406,7 +417,7 @@ export const ChessBoard: React.FC<ChessBoardProps> = ({
                 )}
                 {showCoordinates && rIdx === 7 && (
                   <span
-                    className="absolute bottom-0.5 right-1 text-[10px] font-bold leading-none pointer-events-none"
+                    className="font-display absolute bottom-0.5 right-1 text-[10px] font-bold leading-none pointer-events-none"
                     style={{ color: isLight ? pal.lightLabel : pal.darkLabel }}
                   >
                     {file}
@@ -516,6 +527,7 @@ export const ChessBoard: React.FC<ChessBoardProps> = ({
           </div>
         </div>
       )}
+      </div>
     </div>
   );
 };

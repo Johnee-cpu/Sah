@@ -342,16 +342,16 @@ export const AnalyzePage: React.FC = () => {
     <div className="max-w-6xl mx-auto space-y-4">
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div className="min-w-0">
-          <h1 className="text-2xl font-extrabold flex items-center gap-2">
-            <Microscope size={24} className="text-[var(--accent)] shrink-0" /> {t.analyze.title}
+          <h1 className="font-display text-2xl font-bold tracking-wider uppercase text-[var(--text-on-wood)] flex items-center gap-2">
+            <Microscope size={24} className="text-[var(--brass-bright)] shrink-0" /> {t.analyze.title}
           </h1>
-          <div className="text-xs text-[var(--fg-muted)] flex items-center gap-2 mt-0.5 min-h-[24px] overflow-hidden">
-            <span className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-full border font-semibold whitespace-nowrap shrink-0 font-mono-num ${
+          <div className="font-body text-sm text-[var(--text-muted-wood)] flex items-center gap-2 mt-0.5 min-h-[24px] overflow-hidden">
+            <span className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-[4px] border font-display text-[10px] font-bold tracking-wider uppercase whitespace-nowrap shrink-0 sah-clock ${
               sfStatus === 'ready'
-                ? 'border-emerald-500/40 bg-emerald-500/10 text-emerald-400'
+                ? 'border-[var(--brass-bright)] bg-[var(--forest)] text-[#F5EBD6]'
                 : sfStatus === 'loading'
-                  ? 'border-amber-500/40 bg-amber-500/10 text-amber-400'
-                  : 'border-[var(--border)] bg-[var(--bg-elev)] text-[var(--fg-muted)]'
+                  ? 'border-[var(--brass)] bg-[var(--parchment-alt)] text-[var(--ink)]'
+                  : 'border-[var(--brass)] bg-[var(--parchment)] text-[var(--ink)]'
             }`}>
               <Cpu size={11} />
               {sfStatus === 'ready'
@@ -377,17 +377,17 @@ export const AnalyzePage: React.FC = () => {
           </select>
           <button
             onClick={() => setEngineOn((v) => !v)}
-            className={`sah-btn-ghost px-3 py-1.5 ${engineOn ? 'border-[var(--accent)] text-[var(--accent)]' : ''}`}
+            className={`px-3 py-1.5 ${engineOn ? 'sah-btn-active' : 'sah-btn'}`}
           >
             {t.analyze.engine}: {engineOn ? t.common.on : t.common.off}
           </button>
-          <button onClick={() => setShowImport((v) => !v)} className="sah-btn-ghost px-3 py-1.5 flex items-center gap-1.5">
+          <button onClick={() => setShowImport((v) => !v)} className="sah-btn px-3 py-1.5 flex items-center gap-1.5">
             <Upload size={13} /> {t.analyze.importPgnFen}
           </button>
           <button
             onClick={triggerGameReview}
             disabled={reviewing || moves.length === 0}
-            className="sah-btn-primary px-4 py-1.5 flex items-center gap-1.5"
+            className="sah-btn-active px-4 py-1.5 flex items-center gap-1.5"
           >
             <Sparkles size={13} /> {reviewing ? `${t.analyze.reviewing} ${reviewPct}%` : t.analyze.runGameReview}
           </button>

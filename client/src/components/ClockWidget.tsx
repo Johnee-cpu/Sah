@@ -27,15 +27,15 @@ export const ClockWidget: React.FC<ClockWidgetProps> = ({ ms, active, label }) =
   const low = ms < 20_000 && ms > 0;
   return (
     <div
-      className={`px-3 py-1.5 rounded-xl font-mono-num text-sm sm:text-base font-bold border transition flex items-center gap-2 shrink-0 ${
+      className={`sah-clock px-3 py-1.5 rounded-[4px] text-sm sm:text-base font-bold border-[1.5px] transition flex items-center gap-2 shrink-0 ${
         active
           ? low
-            ? 'bg-[var(--danger)] text-white border-[var(--danger)] animate-pulse'
-            : 'bg-[var(--accent)] text-[var(--accent-fg)] border-[var(--accent)]'
-          : 'bg-[var(--bg-elev)] text-[var(--fg-muted)] border-[var(--border)]'
+            ? 'bg-[var(--danger)] text-[#F5EBD6] border-[var(--brass-bright)] animate-pulse'
+            : 'bg-[var(--forest)] text-[#F5EBD6] border-[var(--brass-bright)] shadow-sm'
+          : 'bg-[var(--parchment-alt)] text-[var(--ink)] border-[var(--brass)]'
       }`}
     >
-      {label && <span className="text-[11px] font-sans font-medium opacity-80">{label}</span>}
+      {label && <span className="text-[11px] font-display opacity-80">{label}</span>}
       <span>{formatClock(ms)}</span>
     </div>
   );

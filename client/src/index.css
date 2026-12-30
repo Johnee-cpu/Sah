@@ -1,80 +1,134 @@
 @import "tailwindcss";
 
-:root,
-[data-theme="dark"] {
-  --bg: #080c11;
-  --bg-elev: #0f1620;
-  --card: rgba(20, 29, 40, 0.84);
-  --card-hover: rgba(28, 40, 56, 0.92);
-  --border: rgba(255, 255, 255, 0.09);
-  --border-subtle: rgba(255, 255, 255, 0.06);
-  --fg: #f1f5f9;
-  --fg-muted: #94a3b8;
-  --accent: #10b981;
-  --accent-hover: #34d399;
-  --accent-fg: #03150e;
-  --gold: #f59e0b;
-  --danger: #ef4444;
-  --info: #38bdf8;
-  --warn: #f59e0b;
-  --shadow: 0 16px 40px rgba(0, 0, 0, 0.42);
+/* ============================================================================
+   SAH CHESS — HANDCRAFTED WOOD & ENGRAVED SERIF DESIGN SYSTEM
+   Shared Accent & Parchment Tokens + 5 Switchable Wood Themes
+   ============================================================================ */
+
+:root {
+  /* Shared Accent & Parchment Tokens (All 5 Wood Themes) */
+  --parchment: #EDE3CE;
+  --parchment-alt: #DFD2B5;
+  --forest: #1E4632;
+  --forest-hover: #275A40;
+  --brass: #B5945B;
+  --brass-bright: #D4B475;
+  --ink: #1E1915;
+  --ink-muted: #55483A;
+
+  /* Default Wood Theme: Classic Walnut */
+  --wood-deep: #23150D;
+  --wood-mid: #3A2315;
+  --wood-bezel: #3A2315;
+  --text-on-wood: #F5EBD6;
+  --text-muted-wood: #C6B293;
+  --board-light: #E6D5B8;
+  --board-dark: #7A4B2A;
+
+  /* Semantic mappings for seamless component styling */
+  --bg: var(--wood-deep);
+  --bg-elev: var(--parchment-alt);
+  --card: var(--parchment);
+  --card-hover: #E5D8BE;
+  --border: var(--brass);
+  --border-subtle: rgba(181, 148, 91, 0.45);
+  --fg: var(--ink);
+  --fg-muted: var(--ink-muted);
+  --accent: var(--forest);
+  --accent-hover: var(--forest-hover);
+  --accent-fg: #F5EBD6;
+  --gold: var(--brass);
+  --danger: #9B2C2C;
+  --info: #1E4632;
+  --warn: #9A6316;
+  --shadow: 0 2px 4px rgba(0, 0, 0, 0.45);
 }
 
-[data-theme="amoled"] {
-  --bg: #000000;
-  --bg-elev: #070a0e;
-  --card: #0c1117;
-  --card-hover: #141c26;
-  --border: #1e2937;
-  --border-subtle: #141c26;
-  --fg: #f8fafc;
-  --fg-muted: #94a3b8;
-  --accent: #10b981;
-  --accent-hover: #34d399;
-  --accent-fg: #02110b;
-  --gold: #facc15;
-  --danger: #f87171;
-  --info: #38bdf8;
-  --warn: #fbbf24;
-  --shadow: none;
+/* 1. Classic Walnut (Default) */
+[data-wood-theme="walnut"] {
+  --wood-deep: #23150D;
+  --wood-mid: #3A2315;
+  --wood-bezel: #3A2315;
+  --text-on-wood: #F5EBD6;
+  --text-muted-wood: #C6B293;
+  --board-light: #E6D5B8;
+  --board-dark: #7A4B2A;
 }
 
-[data-theme="light"] {
-  --bg: #f4f1ea;
-  --bg-elev: #fbf9f5;
-  --card: #ffffff;
-  --card-hover: #f2eee6;
-  --border: #ddd6c8;
-  --border-subtle: #eae4d8;
-  --fg: #182029;
-  --fg-muted: #55616e;
-  --accent: #0f766e;
-  --accent-hover: #115e59;
-  --accent-fg: #ffffff;
-  --gold: #b45309;
-  --danger: #dc2626;
-  --info: #0284c7;
-  --warn: #d97706;
-  --shadow: 0 10px 28px rgba(24, 32, 41, 0.08);
+/* 2. Golden English Oak */
+[data-wood-theme="oak"] {
+  --wood-deep: #5E3A18;
+  --wood-mid: #8B5A2B;
+  --wood-bezel: #8B5A2B;
+  --text-on-wood: #F5EBD6;
+  --text-muted-wood: #E2CCA8;
+  --board-light: #F2E5CE;
+  --board-dark: #A86F38;
 }
 
-/* WCAG AAA High Contrast Theme — 100% FREE across all tiers */
+/* 3. Nordic Pale Maple (Daylight Mode) */
+[data-wood-theme="maple"] {
+  --wood-deep: #C2A47C;
+  --wood-mid: #D8C09E;
+  --wood-bezel: #9E7B52;
+  --text-on-wood: #261B12;
+  --text-muted-wood: #4A3726;
+  --board-light: #F7EFE0;
+  --board-dark: #B58958;
+}
+
+/* 4. Midnight Ebony (Ultra-Dark OLED Mode) */
+[data-wood-theme="ebony"] {
+  --wood-deep: #141312;
+  --wood-mid: #22201E;
+  --wood-bezel: #22201E;
+  --text-on-wood: #F5EBD6;
+  --text-muted-wood: #C6B293;
+  --board-light: #E8DEC8;
+  --board-dark: #363330;
+}
+
+/* 5. Royal Red Mahogany */
+[data-wood-theme="mahogany"] {
+  --wood-deep: #3B1410;
+  --wood-mid: #541E17;
+  --wood-bezel: #541E17;
+  --text-on-wood: #F5EBD6;
+  --text-muted-wood: #D8BCA8;
+  --board-light: #EFE0C9;
+  --board-dark: #78281F;
+}
+
+/* WCAG AAA High Contrast Accessibility Override — 100% FREE across all tiers */
 [data-theme="high-contrast"] {
+  --wood-deep: #000000;
+  --wood-mid: #111111;
+  --wood-bezel: #000000;
+  --text-on-wood: #FFFFFF;
+  --text-muted-wood: #FACC15;
+  --parchment: #000000;
+  --parchment-alt: #141414;
+  --forest: #FFD700;
+  --forest-hover: #FFEA59;
+  --brass: #FFFFFF;
+  --brass-bright: #FFD700;
+  --ink: #FFFFFF;
+  --ink-muted: #FACC15;
   --bg: #000000;
-  --bg-elev: #000000;
+  --bg-elev: #141414;
   --card: #000000;
-  --card-hover: #1a1a1a;
-  --border: #ffffff;
-  --border-subtle: #ffd700;
-  --fg: #ffffff;
-  --fg-muted: #facc15;
-  --accent: #ffd700;
-  --accent-hover: #ffea59;
+  --card-hover: #1A1A1A;
+  --border: #FFFFFF;
+  --border-subtle: #FFD700;
+  --fg: #FFFFFF;
+  --fg-muted: #FACC15;
+  --accent: #FFD700;
+  --accent-hover: #FFEA59;
   --accent-fg: #000000;
-  --gold: #ffd700;
-  --danger: #ff4d4d;
-  --info: #00e5ff;
-  --warn: #ffd700;
+  --gold: #FFD700;
+  --danger: #FF4D4D;
+  --info: #00E5FF;
+  --warn: #FFD700;
   --shadow: none;
 }
 
@@ -88,9 +142,11 @@ body,
   height: 100%;
   margin: 0;
   padding: 0;
-  background-color: var(--bg);
-  color: var(--fg);
-  font-family: 'Inter', system-ui, -apple-system, sans-serif;
+  background-color: var(--wood-deep);
+  color: var(--text-on-wood);
+  font-family: 'Crimson Pro', Georgia, 'Times New Roman', serif;
+  font-size: 15px;
+  line-height: 1.35;
   -webkit-font-smoothing: antialiased;
   overflow-anchor: none;
 }
@@ -100,11 +156,23 @@ body,
   scrollbar-gutter: stable;
 }
 
-[data-theme="dark"] body {
-  background-image:
-    radial-gradient(circle at 12% 0%, rgba(16, 185, 129, 0.12), transparent 36%),
-    radial-gradient(circle at 92% 100%, rgba(245, 158, 11, 0.08), transparent 36%);
-  background-attachment: fixed;
+/* Typography Utilities */
+.font-display {
+  font-family: 'Cinzel', Georgia, serif;
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+  font-weight: 700;
+}
+
+.font-body {
+  font-family: 'Crimson Pro', Georgia, serif;
+  line-height: 1.35;
+}
+
+.font-mono-num,
+.sah-clock {
+  font-family: 'JetBrains Mono', ui-monospace, SFMono-Regular, monospace;
+  font-variant-numeric: tabular-nums;
 }
 
 [data-theme="high-contrast"] *:focus-visible {
@@ -112,92 +180,136 @@ body,
   outline-offset: 2px !important;
 }
 
-.font-mono-num {
-  font-family: 'JetBrains Mono', ui-monospace, SFMono-Regular, monospace;
-  font-variant-numeric: tabular-nums;
+/* Woodgrain Backdrop with subtle vertical woodgrain striping & soft edge vignette */
+.sah-wood-bg {
+  background-color: var(--wood-deep);
+  background-image:
+    radial-gradient(ellipse at 50% 35%, transparent 40%, rgba(0, 0, 0, 0.32) 100%),
+    repeating-linear-gradient(
+      90deg,
+      color-mix(in srgb, var(--wood-mid) 30%, transparent) 0px,
+      color-mix(in srgb, var(--wood-mid) 30%, transparent) 3px,
+      transparent 3px,
+      transparent 11px,
+      color-mix(in srgb, var(--wood-mid) 22%, transparent) 11px,
+      color-mix(in srgb, var(--wood-mid) 22%, transparent) 13px,
+      transparent 13px,
+      transparent 29px
+    );
+  color: var(--text-on-wood);
 }
 
-::-webkit-scrollbar {
-  width: 7px;
-  height: 7px;
-}
-::-webkit-scrollbar-track {
-  background: transparent;
-}
-::-webkit-scrollbar-thumb {
-  background: var(--border);
-  border-radius: 999px;
-}
-::-webkit-scrollbar-thumb:hover {
-  background: var(--fg-muted);
+[data-theme="high-contrast"] .sah-wood-bg {
+  background-image: none;
+  background-color: #000000;
 }
 
-/* Sleek Glass Surface Helpers */
+/* Double-Ruled Parchment Cards */
 .sah-card {
-  background: var(--card);
-  backdrop-filter: blur(14px);
-  -webkit-backdrop-filter: blur(14px);
-  border: 1px solid var(--border);
-  border-radius: 18px;
-  box-shadow: var(--shadow);
+  position: relative;
+  background-color: var(--parchment);
+  color: var(--ink);
+  border: 1.5px solid var(--brass);
+  border-radius: 4px;
+  box-shadow:
+    inset 0 0 0 3px var(--parchment),
+    inset 0 0 0 4px rgba(181, 148, 91, 0.45),
+    var(--shadow);
 }
+
 [data-theme="high-contrast"] .sah-card {
   border-width: 2px;
-  backdrop-filter: none;
+  box-shadow: none;
 }
 
-.sah-btn-primary {
-  background: linear-gradient(135deg, var(--accent), var(--accent-hover));
-  color: var(--accent-fg);
-  font-weight: 700;
-  border-radius: 12px;
-  transition: transform 0.12s ease, filter 0.15s ease, opacity 0.15s ease;
-  cursor: pointer;
-}
-.sah-btn-primary:hover:not(:disabled) {
-  filter: brightness(1.08);
-}
-.sah-btn-primary:active:not(:disabled) {
-  transform: scale(0.985);
-}
-.sah-btn-primary:disabled {
-  opacity: 0.45;
-  cursor: not-allowed;
-}
-
+/* Double-Ruled Parchment Buttons */
+.sah-btn,
 .sah-btn-ghost {
-  background-color: var(--bg-elev);
-  color: var(--fg);
-  border: 1px solid var(--border);
-  border-radius: 12px;
+  background-color: var(--parchment);
+  color: var(--ink);
+  border: 1.5px solid var(--brass);
+  border-radius: 4px;
+  font-family: 'Cinzel', Georgia, serif;
   font-weight: 600;
-  transition: background-color 0.15s ease, border-color 0.15s ease;
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+  box-shadow:
+    inset 0 0 0 2px var(--parchment),
+    inset 0 0 0 3px rgba(181, 148, 91, 0.45),
+    0 2px 4px rgba(0, 0, 0, 0.35);
+  transition: background-color 0.14s ease, border-color 0.14s ease, transform 0.1s ease;
   cursor: pointer;
 }
-[data-theme="high-contrast"] .sah-btn-ghost {
-  border-width: 2px;
-}
+
+.sah-btn:hover:not(:disabled),
 .sah-btn-ghost:hover:not(:disabled) {
-  background-color: var(--card-hover);
+  background-color: var(--parchment-alt);
+  border-color: var(--brass-bright);
 }
+
+.sah-btn:active:not(:disabled),
+.sah-btn-ghost:active:not(:disabled) {
+  transform: translateY(1px);
+}
+
+.sah-btn:disabled,
 .sah-btn-ghost:disabled {
   opacity: 0.45;
   cursor: not-allowed;
 }
 
+/* Active / Selected Forest-Green & Brass State */
+.sah-btn-active,
+.sah-btn-primary {
+  background-color: var(--forest);
+  color: var(--accent-fg);
+  border: 1.5px solid var(--brass-bright);
+  border-radius: 4px;
+  font-family: 'Cinzel', Georgia, serif;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+  box-shadow:
+    inset 0 0 0 2px var(--forest),
+    inset 0 0 0 3px rgba(212, 180, 117, 0.35),
+    0 2px 4px rgba(0, 0, 0, 0.45);
+  transition: filter 0.14s ease, transform 0.1s ease, opacity 0.14s ease;
+  cursor: pointer;
+}
+
+.sah-btn-active:hover:not(:disabled),
+.sah-btn-primary:hover:not(:disabled) {
+  filter: brightness(1.1);
+}
+
+.sah-btn-active:active:not(:disabled),
+.sah-btn-primary:active:not(:disabled) {
+  transform: translateY(1px);
+}
+
+.sah-btn-active:disabled,
+.sah-btn-primary:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+
+/* Recessed Parchment Inputs */
 .sah-input {
-  background-color: var(--bg);
-  color: var(--fg);
-  border: 1px solid var(--border);
-  border-radius: 12px;
+  background-color: var(--parchment-alt);
+  color: var(--ink);
+  border: 1.5px solid var(--brass);
+  border-radius: 4px;
   outline: none;
+  font-family: 'Crimson Pro', Georgia, serif;
   transition: border-color 0.15s ease;
 }
+
+.sah-input:focus {
+  border-color: var(--forest);
+}
+
 [data-theme="high-contrast"] .sah-input {
   border-width: 2px;
-}
-.sah-input:focus {
-  border-color: var(--accent);
 }
 
 .sah-board-surface {
@@ -208,6 +320,22 @@ body,
 
 .zen-active .zen-hide {
   display: none !important;
+}
+
+/* Scrollbar styled to match warm brass on wood */
+::-webkit-scrollbar {
+  width: 7px;
+  height: 7px;
+}
+::-webkit-scrollbar-track {
+  background: transparent;
+}
+::-webkit-scrollbar-thumb {
+  background: rgba(181, 148, 91, 0.45);
+  border-radius: 4px;
+}
+::-webkit-scrollbar-thumb:hover {
+  background: var(--brass-bright);
 }
 
 /* 5-Second Chess Motif Splash Animations */
@@ -221,12 +349,12 @@ body,
   100% { transform: translateY(0) scale(1); opacity: 1; }
 }
 @keyframes sahAuraPulse {
-  0%, 100% { transform: scale(0.94); opacity: 0.35; }
-  50% { transform: scale(1.12); opacity: 0.7; }
+  0%, 100% { transform: scale(0.94); opacity: 0.3; }
+  50% { transform: scale(1.1); opacity: 0.6; }
 }
 @keyframes sahTileWave {
-  0%, 100% { opacity: 0.05; }
-  50% { opacity: 0.22; }
+  0%, 100% { opacity: 0.04; }
+  50% { opacity: 0.14; }
 }
 @keyframes sahFadeUp {
   0% { transform: translateY(10px); opacity: 0; }

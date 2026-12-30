@@ -26,17 +26,29 @@ export const ChessPiece: React.FC<PieceProps> = ({ color, type, set = 'staunton'
   const stroke = isWhite ? '#1e293b' : '#090c10';
   const detail = isWhite ? '#cbd5e1' : '#3e4c5e';
 
-  if (set === 'staunton') {
-    const sf = isWhite ? '#fbf8f1' : '#1b2028';
-    const ss = isWhite ? '#1e242c' : '#090b0f';
-    const hi = isWhite ? '#c9bfa9' : '#64748b';
-    const sw = 1.5;
+  if (set === 'staunton' || set === 'ivory-ebony') {
+    const isIvoryEbony = set === 'ivory-ebony';
+    // Carved Ivory & Stained Ebony: warm antique ivory (#F8F0DC) + #2B1D12 carved details vs glossy stained ebony (#1F1B18) + #D4B475 brass highlights
+    const sf = isIvoryEbony
+      ? (isWhite ? '#F8F0DC' : '#1F1B18')
+      : (isWhite ? '#EFE3C8' : '#2E1E14');
+    const ss = isIvoryEbony
+      ? (isWhite ? '#2B1D12' : '#0E0B09')
+      : (isWhite ? '#2B1D12' : '#120A06');
+    const hi = isIvoryEbony
+      ? (isWhite ? '#8C6D46' : '#D4B475')
+      : (isWhite ? '#B5945B' : '#9B7A54');
+    const sw = isIvoryEbony ? 1.65 : 1.5;
     return (
       <svg
         viewBox="0 0 45 45"
         className={className}
         aria-label={`${isWhite ? 'White' : 'Black'} ${type}`}
-        style={{ filter: 'drop-shadow(0 2px 2px rgba(0,0,0,0.34))' }}
+        style={{
+          filter: isIvoryEbony
+            ? 'drop-shadow(0 2px 3px rgba(0,0,0,0.45))'
+            : 'drop-shadow(0 2px 2px rgba(0,0,0,0.34))',
+        }}
       >
         {type === 'k' && (
           <>

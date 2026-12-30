@@ -20,6 +20,7 @@ import {
   type PieceSetId,
   type ThemeMode,
   type TierId,
+  type WoodThemeId,
 } from '@sah/shared';
 import { useApp } from '../lib/store';
 import { getPack, LANGUAGE_LIST } from '../lib/i18n';
@@ -29,9 +30,25 @@ import { stockfishClient, type EngineStatus } from '../lib/stockfishWorker';
 import { isVoiceRecognitionSupported, speakImmediate } from '../lib/voice';
 import { playChessSound } from '../lib/audio';
 
-const BOARD_PALETTE_IDS: Array<{ id: BoardPalette; locked?: boolean }> = [
-  { id: 'emerald' },
+const WOOD_THEMES: Array<{
+  id: WoodThemeId;
+  name: string;
+  subtitle: string;
+  woodDeep: string;
+  boardDark: string;
+  boardLight: string;
+}> = [
+  { id: 'walnut', name: 'Classic Walnut', subtitle: 'Default', woodDeep: '#23150D', boardDark: '#7A4B2A', boardLight: '#E6D5B8' },
+  { id: 'oak', name: 'English Oak', subtitle: 'Warm Gold', woodDeep: '#5E3A18', boardDark: '#A86F38', boardLight: '#F2E5CE' },
+  { id: 'maple', name: 'Pale Maple', subtitle: 'Daylight', woodDeep: '#C2A47C', boardDark: '#B58958', boardLight: '#F7EFE0' },
+  { id: 'ebony', name: 'Midnight Ebony', subtitle: 'OLED Dark', woodDeep: '#141312', boardDark: '#363330', boardLight: '#E8DEC8' },
+  { id: 'mahogany', name: 'Red Mahogany', subtitle: 'Royal Club', woodDeep: '#3B1410', boardDark: '#78281F', boardLight: '#EFE0C9' },
+];
+
+const BOARD_PALETTE_IDS: Array<{ id: BoardPalette; locked?: boolean; fallbackLabel?: string }> = [
+  { id: 'wood', fallbackLabel: 'Match Wood Theme' },
   { id: 'walnut' },
+  { id: 'emerald' },
   { id: 'high-contrast' },
   { id: 'slate', locked: true },
   { id: 'ice', locked: true },
@@ -51,96 +68,135 @@ export const SettingsPage: React.FC = () => {
   return (
     <div className="max-w-5xl mx-auto space-y-6">
       <div>
-        <h1 className="text-2xl font-extrabold flex items-center gap-2">
-          <Settings size={22} className="text-[var(--accent)]" /> {t.settings.title}
+        <h1 className="font-display text-2xl flex items-center gap-2 text-[var(--text-on-wood)]">
+          <Settings size={22} className="text-[var(--brass-bright)]" /> {t.settings.title}
         </h1>
-        <p className="text-xs text-[var(--fg-muted)]">{t.settings.subtitle}</p>
+        <p className="font-body text-sm text-[var(--text-muted-wood)]">{t.settings.subtitle}</p>
       </div>
 
       {/* Appearance & Board Preview */}
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-5 items-start">
         <div className="lg:col-span-7 space-y-4">
-          {/* Theme, Board & Piece Sets */}
+          {/* 5 Switchable Wood Themes + Piece Style */}
           <section className="sah-card p-5 space-y-4">
-            <h2 className="text-sm font-bold flex items-center gap-2">
-              <Palette size={16} className="text-[var(--accent)]" /> {t.settings.themeBoardTitle}
+            <h2 className="font-display text-sm flex items-center gap-2 text-[var(--ink)]">
+              <Palette size={16} className="text-[var(--forest)]" /> {t.settings.themeBoardTitle}
             </h2>
 
+            {/* 5 Wood Theme Swatches */}
             <div className="space-y-2 text-xs">
               <div className="flex flex-wrap items-center justify-between gap-2">
-                <span className="font-semibold text-[var(--fg-muted)]">{t.settings.appTheme}</span>
-                <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-emerald-500/15 text-emerald-400 border border-emerald-400/35">
-                  {t.settings.highContrast} · {t.common.freeAllTiers}
-                </span>
+                <span className="font-display text-[11px] text-[var(--ink-muted)]">Wood Theme (5 Finishes)</span>
+                <button
+                  type="button"
+                  onClick={() =>
+                    updateSettings({
+                      theme: settings.theme === 'high-contrast' ? 'dark' : 'high-contrast',
+                      ...(settings.theme !== 'high-contrast' ? { boardPalette: 'high-contrast' } : { boardPalette: 'wood' }),
+                    })
+                  }
+                  className={`px-2.5 py-1 rounded-[4px] border-[1.5px] font-display text-[10px] cursor-pointer ${
+                    settings.theme === 'high-contrast'
+                      ? 'bg-black text-yellow-300 border-yellow-300'
+                      : 'bg-[var(--parchment-alt)] text-[var(--ink)] border-[var(--brass)]'
+                  }`}
+                >
+                  ★ {t.settings.highContrast} ({t.common.freeAllTiers})
+                </button>
               </div>
-              <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
-                {([
-                  { id: 'dark', label: t.settings.darkObsidian },
-                  { id: 'amoled', label: t.settings.amoledBlack },
-                  { id: 'light', label: t.settings.lightClassic },
-                  { id: 'high-contrast', label: `★ ${t.settings.highContrast}` },
-                ] as Array<{ id: ThemeMode; label: string }>).map((th) => (
-                  <button
-                    key={th.id}
-                    onClick={() => {
-                      updateSettings({
-                        theme: th.id,
-                        ...(th.id === 'high-contrast' ? { boardPalette: 'high-contrast' } : {}),
-                      });
-                    }}
-                    className={`py-2.5 px-2 rounded-xl border font-semibold cursor-pointer transition ${
-                      settings.theme === th.id
-                        ? 'bg-[var(--accent)] text-[var(--accent-fg)] border-[var(--accent)]'
-                        : th.id === 'high-contrast'
-                          ? 'bg-black text-yellow-300 border-yellow-300'
-                          : 'bg-[var(--bg-elev)] border-[var(--border)]'
-                    }`}
-                  >
-                    {th.label}
-                  </button>
-                ))}
-              </div>
-            </div>
-
-            <div className="space-y-2 text-xs">
-              <div className="font-semibold text-[var(--fg-muted)]">{t.settings.boardPalette}</div>
-              <div className="flex flex-wrap gap-2">
-                {BOARD_PALETTE_IDS.map((p) => {
-                  const locked = Boolean(p.locked && !extraThemes);
+              <div className="grid grid-cols-2 sm:grid-cols-5 gap-2">
+                {WOOD_THEMES.map((wt) => {
+                  const active = settings.woodTheme === wt.id && settings.theme !== 'high-contrast';
                   return (
                     <button
-                      key={p.id}
-                      onClick={() => { if (!locked) updateSettings({ boardPalette: p.id }); }}
-                      className={`px-3 py-2 rounded-xl border flex items-center gap-1.5 cursor-pointer ${
-                        settings.boardPalette === p.id
-                          ? 'border-[var(--accent)] bg-[var(--card-hover)] font-semibold'
-                          : 'border-[var(--border)] bg-[var(--bg-elev)]'
-                      } ${locked ? 'opacity-60' : ''}`}
+                      key={wt.id}
+                      type="button"
+                      onClick={() => updateSettings({ woodTheme: wt.id, theme: 'dark', boardPalette: 'wood' })}
+                      className={`p-2.5 rounded-[4px] border-[1.5px] text-left cursor-pointer transition flex flex-col items-center gap-1.5 ${
+                        active
+                          ? 'bg-[var(--forest)] text-[#F5EBD6] border-[var(--brass-bright)] shadow-sm'
+                          : 'bg-[var(--parchment-alt)] text-[var(--ink)] border-[var(--brass)] hover:bg-[var(--card-hover)]'
+                      }`}
                     >
-                      <span>{t.settings.palettes[p.id]}</span>
-                      {locked && <TierBadge tier="plus" locked />}
+                      <span
+                        className="w-8 h-8 rounded-full border-[2px] border-[#B5945B] shadow-inner shrink-0"
+                        style={{
+                          background: `linear-gradient(135deg, ${wt.woodDeep} 50%, ${wt.boardDark} 50%)`,
+                        }}
+                      />
+                      <span className="font-display text-[10px] text-center leading-tight">{wt.name}</span>
+                      <span className="text-[10px] opacity-75">{wt.subtitle}</span>
                     </button>
                   );
                 })}
               </div>
             </div>
 
+            {/* Piece Style Toggle: Classic Wood Staunton vs Carved Ivory & Stained Ebony + others */}
             <div className="space-y-2 text-xs">
-              <div className="font-semibold text-[var(--fg-muted)]">{t.settings.pieceSet}</div>
-              <div className="grid grid-cols-3 sm:grid-cols-5 gap-2">
-                {(['staunton', 'merida', 'modern', 'classic', 'minimal'] as PieceSetId[]).map((ps) => (
+              <div className="font-display text-[11px] text-[var(--ink-muted)]">{t.settings.pieceSet}</div>
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                {([
+                  { id: 'staunton' as PieceSetId, label: 'Classic Wood Staunton', desc: 'Boxwood & Walnut tournament set' },
+                  { id: 'ivory-ebony' as PieceSetId, label: 'Carved Ivory & Stained Ebony', desc: 'Antique ivory & brass-trimmed ebony' },
+                ]).map((ps) => {
+                  const active = settings.pieceSet === ps.id;
+                  return (
+                    <button
+                      key={ps.id}
+                      type="button"
+                      onClick={() => updateSettings({ pieceSet: ps.id })}
+                      className={`p-2.5 rounded-[4px] border-[1.5px] text-left cursor-pointer transition ${
+                        active
+                          ? 'bg-[var(--forest)] text-[#F5EBD6] border-[var(--brass-bright)]'
+                          : 'bg-[var(--parchment-alt)] text-[var(--ink)] border-[var(--brass)] hover:bg-[var(--card-hover)]'
+                      }`}
+                    >
+                      <div className="font-display text-[11px]">{ps.label}</div>
+                      <div className="text-[11px] opacity-80 mt-0.5">{ps.desc}</div>
+                    </button>
+                  );
+                })}
+              </div>
+              <div className="grid grid-cols-4 gap-2 pt-1">
+                {(['merida', 'modern', 'classic', 'minimal'] as PieceSetId[]).map((ps) => (
                   <button
                     key={ps}
+                    type="button"
                     onClick={() => updateSettings({ pieceSet: ps })}
-                    className={`py-2 rounded-xl border font-semibold cursor-pointer ${
+                    className={`py-1.5 rounded-[4px] border-[1.5px] font-display text-[10px] cursor-pointer ${
                       settings.pieceSet === ps
-                        ? 'bg-[var(--accent)] text-[var(--accent-fg)] border-[var(--accent)]'
-                        : 'bg-[var(--bg-elev)] border-[var(--border)]'
+                        ? 'bg-[var(--forest)] text-[#F5EBD6] border-[var(--brass-bright)]'
+                        : 'bg-[var(--parchment-alt)] text-[var(--ink)] border-[var(--brass)]'
                     }`}
                   >
-                    {t.settings.pieces[ps]}
+                    {t.settings.pieces[ps as keyof typeof t.settings.pieces] ?? ps}
                   </button>
                 ))}
+              </div>
+            </div>
+
+            <div className="space-y-2 text-xs">
+              <div className="font-display text-[11px] text-[var(--ink-muted)]">{t.settings.boardPalette}</div>
+              <div className="flex flex-wrap gap-2">
+                {BOARD_PALETTE_IDS.map((p) => {
+                  const locked = Boolean(p.locked && !extraThemes);
+                  const label = p.fallbackLabel ?? t.settings.palettes[p.id as keyof typeof t.settings.palettes] ?? p.id;
+                  return (
+                    <button
+                      key={p.id}
+                      onClick={() => { if (!locked) updateSettings({ boardPalette: p.id }); }}
+                      className={`px-3 py-1.5 rounded-[4px] border-[1.5px] font-display text-[10px] flex items-center gap-1.5 cursor-pointer ${
+                        settings.boardPalette === p.id
+                          ? 'bg-[var(--forest)] text-[#F5EBD6] border-[var(--brass-bright)]'
+                          : 'border-[var(--brass)] bg-[var(--parchment-alt)] text-[var(--ink)]'
+                      } ${locked ? 'opacity-60' : ''}`}
+                    >
+                      <span>{label}</span>
+                      {locked && <TierBadge tier="plus" locked />}
+                    </button>
+                  );
+                })}
               </div>
             </div>
           </section>
