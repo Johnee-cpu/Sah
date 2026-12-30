@@ -6,31 +6,16 @@ import { BUNDLED_PUZZLES, expectedScore } from '@sah/shared';
 export const puzzlesRouter = Router();
 
 puzzlesRouter.get('/daily', async (_req, res) => {
-  try {
-    const snap = await db.collection('puzzles').where('isDaily', '==', true).limit(1).get();
-    if (!snap.empty) {
-      res.json({ puzzle: snap.docs[0].data() });
-      return;
-    }
-  } catch {
-    // fallback below
-  }
-  res.json({ puzzle: BUNDLED_PUZZLES[0] });
+  const dayNum = Math.floor(Date.now() / 86_400_000);
+  const daily = BUNDLED_PUZZLES[dayNum % BUNDLED_PUZZLES.length] ?? BUNDLED_PUZZLES[0];
+  res.json({ puzzle: daily });
 });
 
 puzzlesRouter.get('/', async (req, res) => {
   const theme = typeof req.query.theme === 'string' ? req.query.theme.trim() : '';
   const maxRating = req.query.maxRating ? Number(req.query.maxRating) : undefined;
 
-  let list = BUNDLED_PUZZLES;
-  try {
-    const snap = await db.collection('puzzles').limit(100).get();
-    if (!snap.empty) {
-      list = snap.docs.map((d) => d.data() as (typeof BUNDLED_PUZZLES)[number]);
-    }
-  } catch {
-    // fallback to bundled
-  }
+  let list = [...BUNDLED_PUZZLES];
 
   if (theme && theme !== 'all') {
     list = list.filter((p) => p.themes.includes(theme));

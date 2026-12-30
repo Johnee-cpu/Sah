@@ -439,12 +439,39 @@ export const PlayPage: React.FC = () => {
     return () => clearInterval(id);
   }, [mode, gameOver, moves.length, chess, selectedTc.timeClass]);
 
-  // Standalone OTB clock ticker
+  // Enforce loss on time (flagging) the instant either clock reaches 0:00.0 in Bot or Pass & Play games
+  useEffect(() => {
+    if ((mode !== 'bot' && mode !== 'otb') || gameOver || moves.length < 2) return;
+    if (whiteMs <= 0) {
+      finishLocalGameRef.current(chess, '0-1', 'Time forfeit — White ran out of time', movesRef.current);
+    } else if (blackMs <= 0) {
+      finishLocalGameRef.current(chess, '1-0', 'Time forfeit — Black ran out of time', movesRef.current);
+    }
+  }, [mode, gameOver, moves.length, whiteMs, blackMs, chess]);
+
+  // Standalone OTB clock ticker (stops and plays end sound on flag)
   useEffect(() => {
     if (mode !== 'clock' || !clockActive) return;
     const id = setInterval(() => {
-      if (clockActive === 'w') setClockWhiteMs((v) => Math.max(0, v - 100));
-      else setClockBlackMs((v) => Math.max(0, v - 100));
+      if (clockActive === 'w') {
+        setClockWhiteMs((v) => {
+          const next = Math.max(0, v - 100);
+          if (next === 0) {
+            setClockActive(null);
+            playChessSound('end', soundEnabledRef.current);
+          }
+          return next;
+        });
+      } else {
+        setClockBlackMs((v) => {
+          const next = Math.max(0, v - 100);
+          if (next === 0) {
+            setClockActive(null);
+            playChessSound('end', soundEnabledRef.current);
+          }
+          return next;
+        });
+      }
     }, 100);
     return () => clearInterval(id);
   }, [mode, clockActive]);
@@ -1464,10 +1491,18 @@ export const PlayPage: React.FC = () => {
                   </button>
                 </>
               )}
-              {mode === 'bot' && !gameOver && (
+              {(mode === 'bot' || mode === 'otb') && !gameOver && (
                 <button
-                  onClick={() => finishLocalGame(chess, playerColor === 'w' ? '0-1' : '1-0', 'Resignation', moves)}
-                  className="sah-btn-ghost px-3 py-2 text-[var(--danger)] flex items-center gap-1.5"
+                  onClick={() => {
+                    const losingColor = mode === 'bot' ? playerColor : chess.turn();
+                    finishLocalGame(
+                      chess,
+                      losingColor === 'w' ? '0-1' : '1-0',
+                      losingColor === 'w' ? 'White resigned' : 'Black resigned',
+                      moves
+                    );
+                  }}
+                  className="sah-btn px-3 py-2 text-[var(--danger)] flex items-center gap-1.5"
                 >
                   <Flag size={14} /> {t.common.resign}
                 </button>

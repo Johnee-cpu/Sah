@@ -461,7 +461,7 @@ export const ChessBoard: React.FC<ChessBoardProps> = ({
                 {/* Piece */}
                 {piece && !isBeingDragged && (
                   <div
-                    className="w-[95%] h-[95%] z-10 pointer-events-none transition-transform duration-100"
+                    className="w-[92%] h-[92%] flex items-center justify-center z-10 pointer-events-none transition-transform duration-100"
                     style={{
                       transform: rotateTopPieces && piece.color === 'b' ? 'rotate(180deg)' : undefined,
                     }}

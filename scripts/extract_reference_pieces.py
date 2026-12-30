@@ -175,7 +175,7 @@ def segment_piece(crop_bgr: np.ndarray, crop_bg: np.ndarray, is_white: bool):
 
 
 def frame_piece(rgba: np.ndarray, piece_type: str, king_height: float):
-    """Place piece on a 256x256 transparent canvas, bottom-aligned with authentic height hierarchy."""
+    """Place piece plushly centered on a 256x256 transparent canvas, aligned on its turned base centroid."""
     ys, xs = np.where(rgba[:, :, 3] > 20)
     if len(ys) == 0:
         return np.zeros((256, 256, 4), dtype=np.uint8)
@@ -184,25 +184,65 @@ def frame_piece(rgba: np.ndarray, piece_type: str, king_height: float):
     tight = rgba[y0:y1, x0:x1]
     th, tw = tight.shape[:2]
 
-    # Authentic relative height from the reference photo, gently lifted for smaller pieces so Pawns stay bold
+    # Compute the horizontal midpoint of the circular base (bottom 22% of piece height)
+    base_y0 = max(0, int(th * 0.78))
+    base_xs = np.where(tight[base_y0:, :, 3] > 40)[1]
+    if len(base_xs) > 0:
+        base_cx = 0.5 * (float(base_xs.min()) + float(base_xs.max()))
+    else:
+        base_cx = 0.5 * tw
+
+    # Authentic relative height with clean breathing room inside the square
     rel_h = th / max(king_height, 1.0)
-    # King fills ~234px height; smaller pieces keep true proportions with slight usability floor
-    target_h = int(round(234.0 * (0.14 + 0.86 * rel_h)))
-    target_h = max(168, min(236, target_h))
+    target_h = int(round(224.0 * (0.14 + 0.86 * rel_h)))
+    target_h = max(160, min(226, target_h))
     scale = target_h / float(th)
     new_w = int(round(tw * scale))
-    if new_w > 224:
-        scale = 224.0 / float(tw)
-        new_w = 224
+    if new_w > 214:
+        scale = 214.0 / float(tw)
+        new_w = 214
         target_h = int(round(th * scale))
 
     resized = cv2.resize(tight, (new_w, target_h), interpolation=cv2.INTER_AREA if scale < 1.0 else cv2.INTER_LANCZOS4)
     canvas = np.zeros((256, 256, 4), dtype=np.uint8)
-    baseline_y = 244
-    top_y = max(4, baseline_y - target_h)
-    left_x = (256 - new_w) // 2
+
+    # Align the piece's turned base center horizontally to x = 128 (clamped inside canvas)
+    scaled_base_cx = base_cx * scale
+    left_x = int(round(128.0 - scaled_base_cx))
+    left_x = max(6, min(250 - new_w, left_x))
+
+    # Plush vertical centering (balanced visual center, slightly weighted toward base so pieces sit grounded & centered)
+    top_y = int(round((256 - target_h) * 0.52))
+    top_y = max(8, min(248 - target_h, top_y))
+
     canvas[top_y:top_y + target_h, left_x:left_x + new_w] = resized
     return canvas
+
+
+def recenter_existing_set(set_id: str):
+    """Recenter an existing Blender-rendered set (e.g. ivory-ebony) with identical base-centroid plush centering."""
+    set_dir = os.path.join(OUT_BASE, set_id)
+    if not os.path.isdir(set_dir):
+        return
+    loaded = []
+    king_heights = []
+    for code in PIECE_ORDER:
+        p = os.path.join(set_dir, f"{code}.png")
+        if not os.path.isfile(p):
+            continue
+        im = cv2.imread(p, cv2.IMREAD_UNCHANGED)
+        if im is None or im.shape[2] != 4:
+            continue
+        loaded.append((code, p, im))
+        if code[1] == "k":
+            ys = np.where(im[:, :, 3] > 20)[0]
+            if len(ys):
+                king_heights.append(ys.max() - ys.min() + 1)
+    king_h = float(np.mean(king_heights)) if king_heights else 220.0
+    for code, p, im in loaded:
+        framed = frame_piece(im, code[1], king_h)
+        cv2.imwrite(p, framed)
+    print(f"[{set_id}] Recentered {len(loaded)} sprites on base centroid")
 
 
 def main():
@@ -275,6 +315,7 @@ def main():
         sheet_rows.append(np.concatenate(row_tiles, axis=1))
         print(f"[{set_id}] Saved 12 sprites to {out_dir}")
 
+    recenter_existing_set("ivory-ebony")
     sheet = np.concatenate(sheet_rows, axis=0)
     cv2.imwrite(DEBUG_SHEET, sheet)
     print(f"Saved verification contact sheet: {DEBUG_SHEET}")

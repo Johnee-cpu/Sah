@@ -20,7 +20,7 @@ import { playChessSound } from '../lib/audio';
 
 type LearnSubTab = 'lessons' | 'trainer' | 'studies' | 'explorer' | 'coords' | 'endgames';
 
-const TRAINABLE_OPENINGS: OpeningEntry[] = BUNDLED_OPENINGS.filter((o) => o.moves.length >= 2);
+const TRAINABLE_OPENINGS: OpeningEntry[] = BUNDLED_OPENINGS.filter((o) => o.moves.length >= 1);
 const OPENING_FAMILIES: Array<'All' | OpeningFamily> = ['All', 'Sicilian', '1.e4', '1.d4', 'Gambits', 'Flank'];
 const QUICK_LETTERS = ['All', 'A', 'B', 'C', 'D', 'E', 'F', 'G', 'H', 'I', 'J', 'K', 'L', 'M', 'N', 'O', 'P', 'Q', 'R', 'S', 'T', 'V', 'Y', 'Z'];
 
@@ -85,8 +85,29 @@ export const LearnPage: React.FC = () => {
   // Opening Explorer state
   const [expChess, setExpChess] = useState(() => new Chess());
   const [expMoves, setExpMoves] = useState<string[]>([]);
+  const [expQuery, setExpQuery] = useState('');
   const [lichessBook, setLichessBook] = useState<Array<{ san: string; white: number; draws: number; black: number }>>([]);
   const [liveSync, setLiveSync] = useState(false);
+
+  const filteredExplorerOpenings = useMemo(() => {
+    const q = expQuery.trim().toLowerCase();
+    if (!q) return BUNDLED_OPENINGS;
+    return BUNDLED_OPENINGS.filter((entry) => {
+      if (q.length === 1) {
+        const words = entry.name.toLowerCase().replace(/[^a-z0-9\s]/g, ' ').split(/\s+/);
+        return (
+          entry.name.toLowerCase().startsWith(q) ||
+          entry.eco.toLowerCase().startsWith(q) ||
+          words.some((w) => w.startsWith(q))
+        );
+      }
+      return (
+        entry.name.toLowerCase().includes(q) ||
+        entry.eco.toLowerCase().includes(q) ||
+        entry.moves.join(' ').toLowerCase().includes(q)
+      );
+    });
+  }, [expQuery]);
 
   // Coordinates Trainer state
   const [coordTarget, setCoordTarget] = useState('e4');
@@ -805,17 +826,34 @@ export const LearnPage: React.FC = () => {
 
           <div className="lg:col-span-6 space-y-4">
             <div className="sah-card p-5 space-y-3">
-              <div className="flex items-center justify-between">
-                <span className="text-xs font-bold uppercase text-[var(--accent)]">{currentOpening?.eco || 'START'}</span>
-                <span className="font-mono-num text-xs text-[var(--fg-muted)]">{expMoves.join(' ') || t.analyze.startPos}</span>
+              <div className="flex items-center justify-between gap-2">
+                <span className="font-display text-xs font-bold uppercase text-[var(--forest)]">{currentOpening?.eco || 'START'}</span>
+                <span className="sah-clock text-xs text-[var(--ink-muted)] truncate">{expMoves.join(' ') || t.analyze.startPos}</span>
               </div>
-              <h2 className="text-lg font-bold">{currentOpening?.name || t.learn.explorer}</h2>
-              <p className="text-xs text-[var(--fg-muted)]">{currentOpening?.description || t.analyze.movesEmpty}</p>
+              <div className="flex items-center justify-between gap-2 flex-wrap">
+                <h2 className="font-display text-lg font-bold text-[var(--ink)]">{currentOpening?.name || t.learn.explorer}</h2>
+                {currentOpening && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      const idx = TRAINABLE_OPENINGS.findIndex(
+                        (o) => o.name === currentOpening.name && o.eco === currentOpening.eco
+                      );
+                      resetTrainer(idx >= 0 ? idx : 0, trainerSide);
+                      setSub('trainer');
+                    }}
+                    className="sah-btn-active px-2.5 py-1 text-[11px] flex items-center gap-1 shrink-0 cursor-pointer"
+                  >
+                    <Play size={11} /> Train Opening
+                  </button>
+                )}
+              </div>
+              <p className="font-body text-xs text-[var(--ink-muted)]">{currentOpening?.description || t.analyze.movesEmpty}</p>
 
               <div className="space-y-1.5 pt-2 border-t border-[var(--border-subtle)]">
-                <div className="text-xs font-bold text-[var(--fg-muted)] uppercase">ECO</div>
+                <div className="font-display text-xs font-bold text-[var(--ink-muted)] uppercase">ECO</div>
                 {bookMoves.length === 0 ? (
-                  <p className="text-xs text-[var(--fg-muted)]">—</p>
+                  <p className="text-xs text-[var(--ink-muted)]">—</p>
                 ) : (
                   bookMoves.map((bm) => (
                     <button
@@ -825,10 +863,10 @@ export const LearnPage: React.FC = () => {
                         const m = c.move(bm.san);
                         if (m) { setExpChess(c); setExpMoves((prev) => [...prev, m.san]); }
                       }}
-                      className="w-full p-2.5 rounded-xl bg-[var(--bg-elev)] hover:bg-[var(--card-hover)] border border-[var(--border)] flex items-center justify-between text-xs cursor-pointer"
+                      className="w-full p-2.5 rounded-[4px] bg-[var(--parchment-alt)] hover:bg-[var(--card-hover)] border border-[var(--brass)] flex items-center justify-between text-xs cursor-pointer"
                     >
-                      <span className="font-mono-num font-bold">{bm.san}</span>
-                      <span className="text-[var(--fg-muted)]">{bm.eco} • {bm.opening}</span>
+                      <span className="sah-clock font-bold text-[var(--ink)]">{bm.san}</span>
+                      <span className="font-body text-[var(--ink-muted)]">{bm.eco} • {bm.opening}</span>
                     </button>
                   ))
                 )}
@@ -836,7 +874,7 @@ export const LearnPage: React.FC = () => {
 
               {liveSync && lichessBook.length > 0 && (
                 <div className="space-y-1.5 pt-3 border-t border-[var(--border-subtle)]">
-                  <div className="text-xs font-bold text-[var(--gold)] uppercase">Lichess</div>
+                  <div className="font-display text-xs font-bold text-[var(--forest)] uppercase">Lichess</div>
                   {lichessBook.map((lm) => {
                     const tot = lm.white + lm.draws + lm.black || 1;
                     const wp = Math.round((lm.white / tot) * 100);
@@ -850,11 +888,11 @@ export const LearnPage: React.FC = () => {
                           const m = c.move(lm.san);
                           if (m) { setExpChess(c); setExpMoves((prev) => [...prev, m.san]); }
                         }}
-                        className="w-full p-2 rounded-lg bg-[var(--bg-elev)] hover:bg-[var(--card-hover)] text-xs space-y-1 cursor-pointer"
+                        className="w-full p-2 rounded-[4px] bg-[var(--parchment-alt)] hover:bg-[var(--card-hover)] border border-[var(--brass)] text-xs space-y-1 cursor-pointer"
                       >
-                        <div className="flex justify-between font-mono-num">
+                        <div className="flex justify-between sah-clock">
                           <strong>{lm.san}</strong>
-                          <span className="text-[var(--fg-muted)]">{tot.toLocaleString()} {t.common.games}</span>
+                          <span className="text-[var(--ink-muted)]">{tot.toLocaleString()} {t.common.games}</span>
                         </div>
                         <div className="h-2 rounded-full overflow-hidden flex">
                           <div style={{ width: `${wp}%` }} className="bg-slate-200" />
@@ -868,23 +906,87 @@ export const LearnPage: React.FC = () => {
               )}
             </div>
 
-            <div className="sah-card p-4 space-y-2">
-              <div className="text-xs font-bold uppercase text-[var(--fg-muted)]">{t.learn.openingLibrary}</div>
-              <div className="flex flex-wrap gap-1.5">
-                {BUNDLED_OPENINGS.slice(0, 10).map((o) => (
+            <div className="sah-card p-4 space-y-2.5">
+              <div className="flex items-center justify-between gap-2">
+                <div className="font-display text-xs font-bold uppercase text-[var(--ink-muted)]">
+                  {t.learn.openingLibrary} ({filteredExplorerOpenings.length})
+                </div>
+                {expQuery && (
                   <button
-                    key={o.eco + o.name}
-                    onClick={() => {
-                      const c = new Chess();
-                      for (const mv of o.moves) c.move(mv);
-                      setExpChess(c);
-                      setExpMoves(o.moves);
-                    }}
-                    className="px-2.5 py-1 rounded-lg bg-[var(--bg-elev)] border border-[var(--border)] text-[11px] hover:border-[var(--accent)] cursor-pointer"
+                    type="button"
+                    onClick={() => setExpQuery('')}
+                    className="font-display text-[10px] text-[var(--forest)] underline cursor-pointer"
                   >
-                    {o.name}
+                    Clear
                   </button>
-                ))}
+                )}
+              </div>
+
+              {/* 1-Letter Instant Search Bar */}
+              <div className="relative">
+                <Search size={13} className="absolute left-2.5 top-1/2 -translate-y-1/2 text-[var(--ink-muted)] pointer-events-none" />
+                <input
+                  type="text"
+                  value={expQuery}
+                  onChange={(e) => setExpQuery(e.target.value)}
+                  placeholder="Search openings (1 letter, name, or ECO e.g. S, R, B20)…"
+                  aria-label="Search openings"
+                  className="sah-input w-full pl-8 pr-3 py-1.5 text-xs"
+                />
+              </div>
+
+              {/* Scrollable Opening List with Train Opening next to every Opening Name */}
+              <div className="max-h-72 overflow-y-auto space-y-1.5 pr-1">
+                {filteredExplorerOpenings.length === 0 ? (
+                  <p className="text-xs text-[var(--ink-muted)] text-center py-4">No matching openings found.</p>
+                ) : (
+                  filteredExplorerOpenings.map((o) => {
+                    const isSelected = currentOpening?.name === o.name && currentOpening?.eco === o.eco;
+                    return (
+                      <div
+                        key={o.eco + o.name}
+                        className={`flex items-center justify-between gap-2 px-2.5 py-2 rounded-[4px] border transition ${
+                          isSelected
+                            ? 'bg-[var(--card-hover)] border-[var(--forest)]'
+                            : 'bg-[var(--parchment-alt)] border-[var(--brass)] hover:bg-[var(--card-hover)]'
+                        }`}
+                      >
+                        <button
+                          type="button"
+                          onClick={() => {
+                            const c = new Chess();
+                            for (const mv of o.moves) c.move(mv);
+                            setExpChess(c);
+                            setExpMoves(o.moves);
+                          }}
+                          className="min-w-0 flex-1 text-left cursor-pointer"
+                        >
+                          <div className="flex items-center gap-1.5 min-w-0">
+                            <span className="sah-clock text-[10px] font-bold text-[var(--forest)] shrink-0">{o.eco}</span>
+                            <span className="font-body font-semibold text-xs text-[var(--ink)] truncate">{o.name}</span>
+                          </div>
+                          <div className="sah-clock text-[10px] text-[var(--ink-muted)] truncate mt-0.5">
+                            {o.moves.slice(0, 8).join(' ')}
+                          </div>
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => {
+                            const idx = TRAINABLE_OPENINGS.findIndex(
+                              (entry) => entry.name === o.name && entry.eco === o.eco
+                            );
+                            resetTrainer(idx >= 0 ? idx : 0, trainerSide);
+                            setSub('trainer');
+                          }}
+                          className="sah-btn-active px-2.5 py-1 text-[10px] flex items-center gap-1 shrink-0 cursor-pointer"
+                          title={`Train ${o.name} from move 1`}
+                        >
+                          <Play size={10} /> Train Opening
+                        </button>
+                      </div>
+                    );
+                  })
+                )}
               </div>
             </div>
           </div>

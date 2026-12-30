@@ -1,6 +1,6 @@
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import { Chess, type Square } from 'chess.js';
-import { Flame, Lightbulb, Puzzle, RotateCw, Swords, Timer, Zap, CheckCircle2, XCircle } from 'lucide-react';
+import { Flag, Flame, Lightbulb, Puzzle, RotateCw, Swords, Timer, Zap, CheckCircle2, XCircle } from 'lucide-react';
 import { BUNDLED_PUZZLES, hasFeature, type PuzzleItem } from '@sah/shared';
 import { ChessBoard } from '../components/ChessBoard';
 import { TierBadge } from '../components/TierBadge';
@@ -22,7 +22,7 @@ export const PuzzlesPage: React.FC = () => {
   const [stepIdx, setStepIdx] = useState(0);
   const [chess, setChess] = useState<Chess>(() => new Chess(BUNDLED_PUZZLES[0].fen));
   const [orientation, setOrientation] = useState<'w' | 'b'>('w');
-  const [feedback, setFeedback] = useState<'idle' | 'correct' | 'wrong' | 'solved'>('idle');
+  const [feedback, setFeedback] = useState<'idle' | 'correct' | 'wrong' | 'solved' | 'resigned'>('idle');
   const [showHint, setShowHint] = useState(false);
 
   // Rush / Storm / Streak / Battle state
@@ -121,8 +121,29 @@ export const PuzzlesPage: React.FC = () => {
     setIndex((i) => (i + 1) % puzzles.length);
   };
 
+  const resignPuzzle = () => {
+    if (feedback === 'solved' || feedback === 'resigned') return;
+    playChessSound('end', settings.soundEnabled);
+    setFeedback('resigned');
+    setShowHint(true);
+    if (sessionActive) {
+      setSessionActive(false);
+      apiFetch('/api/puzzles/highscore', {
+        method: 'POST',
+        body: JSON.stringify({ mode, score }),
+      }).catch(() => {});
+    } else if (mode === 'rated' || mode === 'daily') {
+      apiFetch<{ ratingDelta: number }>(`/api/puzzles/${currentPuzzle.id}/attempt`, {
+        method: 'POST',
+        body: JSON.stringify({ solved: false }),
+      })
+        .then((r) => setLastDelta(r.ratingDelta))
+        .catch(() => {});
+    }
+  };
+
   const handleMove = (mv: { from: Square; to: Square; promotion?: string }) => {
-    if (feedback === 'solved') return false;
+    if (feedback === 'solved' || feedback === 'resigned') return false;
     const expectedUci = currentPuzzle.moves[stepIdx];
     const playedUci = `${mv.from}${mv.to}${mv.promotion || ''}`;
     const c = new Chess(chess.fen());
@@ -256,7 +277,7 @@ export const PuzzlesPage: React.FC = () => {
             fen={chess.fen()}
             orientation={orientation}
             onMove={handleMove}
-            interactive={feedback !== 'solved'}
+            interactive={feedback !== 'solved' && feedback !== 'resigned'}
             allowedColor={chess.turn()}
             palette={settings.boardPalette}
             pieceSet={settings.pieceSet}
@@ -316,6 +337,15 @@ export const PuzzlesPage: React.FC = () => {
               </div>
             )}
 
+            {feedback === 'resigned' && (
+              <div className="p-3 rounded-[4px] bg-red-900/15 border border-red-800/40 flex items-center justify-between text-xs">
+                <span className="font-display font-bold text-red-900 flex items-center gap-1.5">
+                  <Flag size={15} /> {t.common.resign} {lastDelta !== null ? `(${lastDelta >= 0 ? '+' : ''}${lastDelta})` : ''}
+                </span>
+                <button onClick={nextPuzzle} className="sah-btn-active px-3 py-1">{t.common.next}</button>
+              </div>
+            )}
+
             <div className="flex flex-wrap gap-1.5">
               {currentPuzzle.themes.map((th) => (
                 <span key={th} className="px-2 py-0.5 rounded-[4px] bg-[var(--parchment-alt)] border border-[var(--brass)] text-[11px] font-body text-[var(--ink)]">
@@ -340,6 +370,14 @@ export const PuzzlesPage: React.FC = () => {
               >
                 {t.puzzles.analyze}
               </button>
+              {feedback !== 'solved' && feedback !== 'resigned' && (
+                <button
+                  onClick={resignPuzzle}
+                  className="sah-btn py-2 col-span-2 text-[var(--danger)] flex items-center justify-center gap-1.5"
+                >
+                  <Flag size={14} /> {t.common.resign}
+                </button>
+              )}
             </div>
 
             <div className="pt-3 border-t border-[var(--border-subtle)] space-y-2">

@@ -34,10 +34,9 @@ export const ChessPiece: React.FC<PieceProps> = ({ color, type, set = 'staunton'
         alt={`${isWhite ? 'White' : 'Black'} ${type}`}
         draggable={false}
         decoding="async"
-        className={`${className} object-contain select-none pointer-events-none`}
+        className={`${className} object-contain object-center select-none pointer-events-none block`}
         style={{
-          transform: 'scale(1.12) translateY(-3%)',
-          filter: 'drop-shadow(0 5px 4px rgba(0, 0, 0, 0.58)) drop-shadow(0 1px 1.5px rgba(0, 0, 0, 0.42))',
+          filter: 'drop-shadow(0 4px 3.5px rgba(0, 0, 0, 0.56)) drop-shadow(0 1px 1.5px rgba(0, 0, 0, 0.42))',
         }}
       />
     );
