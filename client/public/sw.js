@@ -1,4 +1,4 @@
-const CACHE_NAME = 'sah-pwa-v3';
+const CACHE_NAME = 'grandsquare-pwa-v4';
 const STATIC_ASSETS = [
   '/',
   '/manifest.webmanifest',
