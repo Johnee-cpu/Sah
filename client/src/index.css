@@ -188,28 +188,61 @@ option {
   outline-offset: 2px !important;
 }
 
-/* Woodgrain Backdrop with subtle vertical woodgrain striping & soft edge vignette */
+/* Blender-rendered organic woodgrain backdrop per wood theme */
+:root,
+[data-wood-theme="walnut"] {
+  --wood-bg-img: url('/assets/blender/woods/walnut.png');
+  --velvet-menu-img: url('/assets/blender/velvet/walnut.png');
+}
+[data-wood-theme="oak"] {
+  --wood-bg-img: url('/assets/blender/woods/oak.png');
+  --velvet-menu-img: url('/assets/blender/velvet/oak.png');
+}
+[data-wood-theme="maple"] {
+  --wood-bg-img: url('/assets/blender/woods/maple.png');
+  --velvet-menu-img: url('/assets/blender/velvet/maple.png');
+}
+[data-wood-theme="ebony"] {
+  --wood-bg-img: url('/assets/blender/woods/ebony.png');
+  --velvet-menu-img: url('/assets/blender/velvet/ebony.png');
+}
+[data-wood-theme="mahogany"] {
+  --wood-bg-img: url('/assets/blender/woods/mahogany.png');
+  --velvet-menu-img: url('/assets/blender/velvet/mahogany.png');
+}
+
 .sah-wood-bg {
   background-color: var(--wood-deep);
   background-image:
-    radial-gradient(ellipse at 50% 35%, transparent 40%, rgba(0, 0, 0, 0.32) 100%),
-    repeating-linear-gradient(
-      90deg,
-      color-mix(in srgb, var(--wood-mid) 30%, transparent) 0px,
-      color-mix(in srgb, var(--wood-mid) 30%, transparent) 3px,
-      transparent 3px,
-      transparent 11px,
-      color-mix(in srgb, var(--wood-mid) 22%, transparent) 11px,
-      color-mix(in srgb, var(--wood-mid) 22%, transparent) 13px,
-      transparent 13px,
-      transparent 29px
-    );
+    radial-gradient(ellipse 75% 65% at 50% 35%, rgba(255, 224, 170, 0.08) 0%, transparent 55%, rgba(0, 0, 0, 0.44) 100%),
+    var(--wood-bg-img);
+  background-size: cover, cover;
+  background-position: center, center;
+  background-repeat: no-repeat, no-repeat;
+  background-attachment: fixed;
   color: var(--text-on-wood);
 }
 
-[data-theme="high-contrast"] .sah-wood-bg {
+/* Blender-rendered plush velvet texture with soft warm glow — applied ONLY to the menu sidebar */
+.sah-velvet-menu {
+  background-color: var(--wood-deep);
+  background-image:
+    radial-gradient(ellipse 105% 58% at 56% 32%, rgba(242, 206, 138, 0.24) 0%, rgba(204, 158, 86, 0.09) 46%, rgba(0, 0, 0, 0.36) 100%),
+    var(--velvet-menu-img);
+  background-size: 100% 100%, cover;
+  background-position: center, center;
+  background-repeat: no-repeat, no-repeat;
+  box-shadow:
+    inset -1px 0 0 rgba(212, 180, 117, 0.42),
+    inset 0 0 42px rgba(212, 175, 105, 0.16),
+    4px 0 24px rgba(0, 0, 0, 0.55);
+}
+
+[data-theme="high-contrast"] .sah-wood-bg,
+[data-theme="high-contrast"] .sah-velvet-menu {
   background-image: none;
   background-color: #000000;
+  box-shadow: none;
 }
 
 /* Double-Ruled Parchment Cards */
@@ -386,27 +419,6 @@ option {
 .sah-fade-up {
   opacity: 0;
   animation: sahFadeUp 0.7s ease 1.3s forwards;
-}
-
-/* 3D Tactile Woodgrain & Satin-Gloss Chessboard Squares */
-.sah-board-surface > div > div {
-  background-image:
-    repeating-linear-gradient(
-      90deg,
-      rgba(255, 255, 255, 0.03) 0px,
-      rgba(255, 255, 255, 0.03) 2px,
-      rgba(0, 0, 0, 0.025) 2px,
-      rgba(0, 0, 0, 0.025) 6px
-    ),
-    linear-gradient(135deg, rgba(255, 255, 255, 0.13) 0%, transparent 48%, rgba(0, 0, 0, 0.14) 100%);
-  box-shadow:
-    inset 1px 1px 0 rgba(255, 255, 255, 0.18),
-    inset -1px -1px 2px rgba(0, 0, 0, 0.2);
-}
-
-[data-theme="high-contrast"] .sah-board-surface > div > div {
-  background-image: none;
-  box-shadow: none;
 }
 
 /* Soft circular studio light glow gliding across the splash screen */

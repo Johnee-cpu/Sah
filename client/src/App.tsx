@@ -109,7 +109,7 @@ const AppShell: React.FC = () => {
       {showSplash && <SplashScreen onDone={dismissSplash} />}
 
       {/* Desktop Sidebar */}
-      <aside className="hidden md:flex flex-col w-60 shrink-0 bg-[var(--wood-deep)] border-r-[1.5px] border-[var(--brass)] p-4 justify-between zen-hide sticky top-0 h-screen text-[var(--text-on-wood)]">
+      <aside className="hidden md:flex flex-col w-60 shrink-0 sah-velvet-menu border-r-[1.5px] border-[var(--brass)] p-4 justify-between zen-hide sticky top-0 h-screen text-[var(--text-on-wood)]">
         <div className="space-y-5">
           <button onClick={() => setActiveTab('play')} className="flex items-center gap-2.5 px-1 cursor-pointer text-left">
             <div className="w-10 h-10 rounded-[4px] bg-[var(--parchment)] text-[var(--ink)] border-[1.5px] border-[var(--brass-bright)] flex items-center justify-center font-bold text-2xl shadow-md">

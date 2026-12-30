@@ -2,6 +2,7 @@ import React, { useMemo, useRef, useState } from 'react';
 import { Chess, type Square } from 'chess.js';
 import type { BoardPalette, MoveInputMode, PieceSetId } from '@sah/shared';
 import { ChessPiece } from './PieceSVGs';
+import { useApp } from '../lib/store';
 
 export interface BoardArrow {
   from: string;
@@ -78,7 +79,12 @@ export const ChessBoard: React.FC<ChessBoardProps> = ({
   const [userHighlights, setUserHighlights] = useState<Set<string>>(new Set());
   const rightDragFrom = useRef<Square | null>(null);
 
+  const { settings } = useApp();
   const pal = PALETTES[palette] ?? PALETTES.wood;
+  const useBlenderBoard = palette !== 'high-contrast';
+  const boardTexId = palette === 'wood' ? (settings.woodTheme || 'walnut') : palette;
+  const blenderBoardUrl = useBlenderBoard ? `/assets/blender/boards/${boardTexId}.png` : null;
+  const bezelWoodUrl = useBlenderBoard ? `/assets/blender/woods/${settings.woodTheme || 'walnut'}.png` : null;
 
   const { chess, boardMap, kingInCheckSquare } = useMemo(() => {
     let c: Chess;
@@ -336,8 +342,10 @@ export const ChessBoard: React.FC<ChessBoardProps> = ({
       className={`p-2.5 rounded-[5px] border-[1.5px] border-[var(--brass)] ${className}`}
       style={{
         backgroundColor: 'var(--wood-bezel)',
-        backgroundImage:
-          'repeating-linear-gradient(90deg, rgba(255,255,255,0.03) 0px, rgba(255,255,255,0.03) 2px, transparent 2px, transparent 7px), linear-gradient(145deg, rgba(255,235,195,0.14) 0%, transparent 40%, rgba(0,0,0,0.32) 100%)',
+        backgroundImage: bezelWoodUrl
+          ? `linear-gradient(145deg, rgba(255,235,195,0.14) 0%, transparent 40%, rgba(0,0,0,0.34) 100%), url('${bezelWoodUrl}')`
+          : undefined,
+        backgroundSize: 'cover',
         boxShadow:
           'inset 0 1px 1px rgba(255, 238, 200, 0.35), inset 0 -2px 4px rgba(0, 0, 0, 0.5), 0 12px 28px rgba(0, 0, 0, 0.6)',
       }}
@@ -360,8 +368,20 @@ export const ChessBoard: React.FC<ChessBoardProps> = ({
           if (dragging && e.pointerType === 'mouse') setDragging(null);
         }}
       >
+      {/* Blender 3D Beveled Woodgrain 8x8 Board Surface (horizontally aligned so a8 & h1 are light) */}
+      {blenderBoardUrl && (
+        <div
+          aria-hidden="true"
+          className="absolute inset-0 pointer-events-none"
+          style={{
+            backgroundImage: `url('${blenderBoardUrl}')`,
+            backgroundSize: '100% 100%',
+            transform: 'scaleX(-1)',
+          }}
+        />
+      )}
       {/* 8x8 Grid */}
-      <div className="grid grid-cols-8 grid-rows-8 w-full h-full">
+      <div className="relative z-[1] grid grid-cols-8 grid-rows-8 w-full h-full">
         {displayRanks.map((rank, rIdx) =>
           displayFiles.map((file, fIdx) => {
             const sq = `${file}${rank}` as Square;
@@ -377,7 +397,7 @@ export const ChessBoard: React.FC<ChessBoardProps> = ({
             const customHl = highlightSquares[sq];
             const isBeingDragged = dragging?.from === sq;
 
-            let bg = isLight ? pal.light : pal.dark;
+            const bg = blenderBoardUrl ? 'transparent' : (isLight ? pal.light : pal.dark);
             const overlayStyle: React.CSSProperties = {};
             if (isCheck) {
               overlayStyle.background = 'radial-gradient(circle, rgba(185,28,28,0.88) 0%, rgba(127,29,29,0.48) 70%, transparent 100%)';
