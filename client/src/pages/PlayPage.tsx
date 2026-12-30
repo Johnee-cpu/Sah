@@ -119,6 +119,9 @@ export const PlayPage: React.FC = () => {
 
   const [mode, setMode] = useState<PlayMode>('hub');
   const [selectedTc, setSelectedTc] = useState<TimeControl>(PRESET_TIME_CONTROLS[4]); // 3+2
+  const [customTcOpen, setCustomTcOpen] = useState(false);
+  const [customMinutes, setCustomMinutes] = useState<number>(15);
+  const [customIncrement, setCustomIncrement] = useState<number>(5);
   const [selectedVariant, setSelectedVariant] = useState<VariantId>('standard');
   const [oddsHandicap, setOddsHandicap] = useState<OddsHandicap>('knight_b1');
   const [botPanelOpen, setBotPanelOpen] = useState(false);
@@ -129,6 +132,7 @@ export const PlayPage: React.FC = () => {
   const [rotateTop, setRotateTop] = useState(false);
   const [blunderAlertEnabled, setBlunderAlertEnabled] = useState(true);
   const [blunderAlert, setBlunderAlert] = useState<BlunderAlert | null>(null);
+  const blunderEvalTokenRef = useRef(0);
 
   // Voice & Accessibility state (always-on toggleable until deactivated by button or voice)
   const [voiceState, setVoiceState] = useState<VoiceControllerState>('off');
@@ -710,58 +714,18 @@ export const PlayPage: React.FC = () => {
     if (res.color === 'w') setWhiteMs((v) => v + selectedTc.incrementMs);
     else setBlackMs((v) => v + selectedTc.incrementMs);
 
-    let triggeredBlunder = false;
-    let blunderBestSan = '';
-    if (mode === 'bot' && blunderAlertEnabled && !next.isGameOver()) {
-      try {
-        const evalBefore = analyzePositionLocal(fenBefore, 2);
-        const evalAfter = analyzePositionLocal(next.fen(), 2);
-        const sign = res.color === 'w' ? 1 : -1;
-        const winBefore = res.color === 'w' ? cpToWinProb(evalBefore.evalCp) : 100 - cpToWinProb(evalBefore.evalCp);
-        const winAfter = res.color === 'w' ? cpToWinProb(evalAfter.evalCp) : 100 - cpToWinProb(evalAfter.evalCp);
-        const winProbLoss = Math.max(0, winBefore - winAfter);
-        const cpDrop = (evalBefore.evalCp - evalAfter.evalCp) * sign;
-
-        const bestUci = evalBefore.bestMoveUci;
-        if (winProbLoss >= 12 || cpDrop >= 180) {
-          triggeredBlunder = true;
-          const isBlunder = winProbLoss >= 20 || cpDrop >= 300;
-          blunderBestSan = evalBefore.bestMoveSan || bestUci;
-          setBlunderAlert({
-            severity: isBlunder ? 'blunder' : 'mistake',
-            playedSan: res.san,
-            playedFrom: res.from as Square,
-            playedTo: res.to as Square,
-            bestSan: blunderBestSan,
-            bestFrom: bestUci.length >= 4 ? (bestUci.slice(0, 2) as Square) : undefined,
-            bestTo: bestUci.length >= 4 ? (bestUci.slice(2, 4) as Square) : undefined,
-            evalAfterCp: evalAfter.evalCp,
-            winProbLoss: Math.round(winProbLoss),
-            fenBefore,
-            movesBefore,
-          });
-        }
-      } catch {
-        // Never block move execution on eval error
-      }
-    }
-
-    playChessSound(
-      next.isCheckmate()
-        ? 'end'
-        : triggeredBlunder
-          ? 'error'
-          : next.inCheck()
-            ? 'check'
-            : res.captured
-              ? 'capture'
-              : res.promotion
-                ? 'promote'
-                : res.san.startsWith('O-O')
-                  ? 'castle'
-                  : 'move',
-      settings.soundEnabled
-    );
+    const moveSound = next.isCheckmate()
+      ? 'end'
+      : next.inCheck()
+        ? 'check'
+        : res.captured
+          ? 'capture'
+          : res.promotion
+            ? 'promote'
+            : res.san.startsWith('O-O')
+              ? 'castle'
+              : 'move';
+    playChessSound(moveSound, settings.soundEnabled);
 
     // Speak every played move aloud (tap, drag, keyboard, typed, or voice) without interrupting previous speech
     const playerSpoken = formatMoveForSpeech(
@@ -776,13 +740,58 @@ export const PlayPage: React.FC = () => {
     lastSpokenMoveTextRef.current = playerSpoken;
     setLiveAnnouncement(playerSpoken);
     void speakQueued(playerSpoken, settings.language, settings.spokenMovesEnabled, settings.speechRate);
-    if (triggeredBlunder && blunderBestSan && settings.spokenMovesEnabled) {
-      void speakQueued(
-        `${t.speech.blunderWarning} ${blunderBestSan}.`,
-        settings.language,
-        true,
-        settings.speechRate
-      );
+
+    // Defer blunder alert evaluation so the dropped piece renders immediately on release
+    const evalToken = ++blunderEvalTokenRef.current;
+    if (mode === 'bot' && blunderAlertEnabled && !next.isGameOver()) {
+      const fenAfter = next.fen();
+      const moveColor = res.color;
+      const playedSan = res.san;
+      const playedFrom = res.from as Square;
+      const playedTo = res.to as Square;
+      const lang = settings.language;
+      const spokenEnabled = settings.spokenMovesEnabled;
+      const rate = settings.speechRate;
+      const soundOn = settings.soundEnabled;
+      const blunderLabel = t.speech.blunderWarning;
+      window.setTimeout(() => {
+        if (blunderEvalTokenRef.current !== evalToken) return;
+        try {
+          const evalBefore = analyzePositionLocal(fenBefore, 2);
+          const evalAfter = analyzePositionLocal(fenAfter, 2);
+          if (blunderEvalTokenRef.current !== evalToken) return;
+          const sign = moveColor === 'w' ? 1 : -1;
+          const winBefore = moveColor === 'w' ? cpToWinProb(evalBefore.evalCp) : 100 - cpToWinProb(evalBefore.evalCp);
+          const winAfter = moveColor === 'w' ? cpToWinProb(evalAfter.evalCp) : 100 - cpToWinProb(evalAfter.evalCp);
+          const winProbLoss = Math.max(0, winBefore - winAfter);
+          const cpDrop = (evalBefore.evalCp - evalAfter.evalCp) * sign;
+
+          const bestUci = evalBefore.bestMoveUci;
+          if (winProbLoss >= 12 || cpDrop >= 180) {
+            const isBlunder = winProbLoss >= 20 || cpDrop >= 300;
+            const blunderBestSan = evalBefore.bestMoveSan || bestUci;
+            setBlunderAlert({
+              severity: isBlunder ? 'blunder' : 'mistake',
+              playedSan,
+              playedFrom,
+              playedTo,
+              bestSan: blunderBestSan,
+              bestFrom: bestUci.length >= 4 ? (bestUci.slice(0, 2) as Square) : undefined,
+              bestTo: bestUci.length >= 4 ? (bestUci.slice(2, 4) as Square) : undefined,
+              evalAfterCp: evalAfter.evalCp,
+              winProbLoss: Math.round(winProbLoss),
+              fenBefore,
+              movesBefore,
+            });
+            playChessSound('error', soundOn);
+            if (blunderBestSan && spokenEnabled) {
+              void speakQueued(`${blunderLabel} ${blunderBestSan}.`, lang, true, rate);
+            }
+          }
+        } catch {
+          // Never block move execution on eval error
+        }
+      }, 0);
     }
 
     if (next.isCheckmate()) {
@@ -1605,20 +1614,100 @@ export const PlayPage: React.FC = () => {
           )}
         </div>
 
-        <div className="grid grid-cols-3 sm:grid-cols-4 md:grid-cols-6 gap-2.5">
+        <div className="grid grid-cols-2 sm:grid-cols-5 gap-2.5">
           {PRESET_TIME_CONTROLS.map((tc) => (
             <button
               key={tc.label}
-              onClick={() => joinQuickPair(tc)}
+              onClick={() => { setCustomTcOpen(false); joinQuickPair(tc); }}
               className={`p-3.5 text-center transition cursor-pointer flex flex-col items-center justify-center gap-0.5 ${
-                selectedTc.label === tc.label ? 'sah-btn-active' : 'sah-btn'
+                selectedTc.label === tc.label && !customTcOpen ? 'sah-btn-active' : 'sah-btn'
               }`}
             >
               <span className="sah-clock text-lg font-extrabold">{tc.label}</span>
               <span className="font-body text-[11px] capitalize opacity-80">{tc.timeClass}</span>
             </button>
           ))}
+          <button
+            onClick={() => setCustomTcOpen((open) => !open)}
+            className={`p-3.5 text-center transition cursor-pointer flex flex-col items-center justify-center gap-0.5 ${
+              customTcOpen || !PRESET_TIME_CONTROLS.some((p) => p.label === selectedTc.label) ? 'sah-btn-active' : 'sah-btn'
+            }`}
+          >
+            <span className="sah-clock text-lg font-extrabold">
+              {PRESET_TIME_CONTROLS.some((p) => p.label === selectedTc.label)
+                ? 'Custom'
+                : selectedTc.label}
+            </span>
+            <span className="font-body text-[11px] capitalize opacity-80">
+              {PRESET_TIME_CONTROLS.some((p) => p.label === selectedTc.label)
+                ? 'custom'
+                : selectedTc.timeClass}
+            </span>
+          </button>
         </div>
+
+        {customTcOpen && (
+          <div className="sah-card p-4 flex flex-col sm:flex-row sm:items-end gap-3 justify-between">
+            <div className="flex flex-wrap items-end gap-3">
+              <label className="flex flex-col gap-1 text-xs font-display font-bold uppercase tracking-wider text-[var(--ink)]">
+                Minutes
+                <input
+                  type="number"
+                  min={1}
+                  max={180}
+                  value={customMinutes}
+                  onChange={(e) => setCustomMinutes(Math.max(1, Math.min(180, Number(e.target.value) || 1)))}
+                  className="sah-input w-24 px-2.5 py-1.5 text-sm sah-clock"
+                />
+              </label>
+              <label className="flex flex-col gap-1 text-xs font-display font-bold uppercase tracking-wider text-[var(--ink)]">
+                Increment (sec)
+                <input
+                  type="number"
+                  min={0}
+                  max={60}
+                  value={customIncrement}
+                  onChange={(e) => setCustomIncrement(Math.max(0, Math.min(60, Number(e.target.value) || 0)))}
+                  className="sah-input w-24 px-2.5 py-1.5 text-sm sah-clock"
+                />
+              </label>
+              <div className="text-xs font-body text-[var(--ink)] opacity-80 pb-2">
+                {(() => {
+                  const est = customMinutes * 60 + 40 * customIncrement;
+                  const cls = est < 180 ? 'Bullet' : est < 480 ? 'Blitz' : est < 1500 ? 'Rapid' : 'Classical';
+                  return `${customMinutes}+${customIncrement} • ${cls}`;
+                })()}
+              </div>
+            </div>
+            <div className="flex items-center gap-2">
+              <button
+                onClick={() => {
+                  const mins = Math.max(1, Math.min(180, Math.round(customMinutes)));
+                  const inc = Math.max(0, Math.min(60, Math.round(customIncrement)));
+                  const est = mins * 60 + 40 * inc;
+                  const timeClass = est < 180 ? 'bullet' : est < 480 ? 'blitz' : est < 1500 ? 'rapid' : 'classical';
+                  const customTc: TimeControl = {
+                    label: `${mins}+${inc}`,
+                    timeClass,
+                    initialMs: mins * 60_000,
+                    incrementMs: inc * 1_000,
+                  };
+                  setCustomTcOpen(false);
+                  joinQuickPair(customTc);
+                }}
+                className="sah-btn-active px-4 py-2 text-xs font-display font-bold uppercase tracking-wider cursor-pointer"
+              >
+                Start {customMinutes}+{customIncrement}
+              </button>
+              <button
+                onClick={() => setCustomTcOpen(false)}
+                className="sah-btn px-3 py-2 text-xs cursor-pointer"
+              >
+                {t.common.close}
+              </button>
+            </div>
+          </div>
+        )}
 
         {queueing && (
           <div className="sah-card p-3.5 flex items-center justify-between border-[var(--accent)] text-sm">

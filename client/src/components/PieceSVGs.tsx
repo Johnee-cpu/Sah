@@ -73,7 +73,7 @@ export const ChessPiece: React.FC<PieceProps> = ({ color, type, set = 'staunton'
       <circle
         cx="50"
         cy="50"
-        r="39"
+        r="45"
         fill={`url(#${gradId})`}
         stroke={isWhite ? '#8E6D3F' : '#D4B475'}
         strokeWidth="3.5"
@@ -81,16 +81,16 @@ export const ChessPiece: React.FC<PieceProps> = ({ color, type, set = 'staunton'
       <circle
         cx="50"
         cy="50"
-        r="32"
+        r="38"
         fill="none"
         stroke={isWhite ? 'rgba(255,255,255,0.55)' : 'rgba(212,180,117,0.4)'}
         strokeWidth="1.5"
       />
       <text
         x="50"
-        y="65"
+        y="68"
         textAnchor="middle"
-        fontSize="44"
+        fontSize="54"
         fontWeight="700"
         fill={isWhite ? '#24180F' : '#F4E5C3'}
       >

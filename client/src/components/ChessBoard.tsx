@@ -1,4 +1,4 @@
-import React, { useMemo, useRef, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { Chess, type Square } from 'chess.js';
 import type { BoardPalette, MoveInputMode, PieceSetId } from '@sah/shared';
 import { ChessPiece } from './PieceSVGs';
@@ -67,6 +67,14 @@ export const ChessBoard: React.FC<ChessBoardProps> = ({
   className = '',
 }) => {
   const boardRef = useRef<HTMLDivElement>(null);
+  const dragGhostRef = useRef<HTMLDivElement>(null);
+  const draggingRef = useRef<{
+    from: Square;
+    piece: { color: 'w' | 'b'; type: 'p' | 'n' | 'b' | 'r' | 'q' | 'k' };
+    x: number;
+    y: number;
+    pointerId: number;
+  } | null>(null);
   const [selected, setSelected] = useState<Square | null>(null);
   const [dragging, setDragging] = useState<{
     from: Square;
@@ -180,6 +188,63 @@ export const ChessBoard: React.FC<ChessBoardProps> = ({
     setUserHighlights(new Set());
   };
 
+  const finishDragRef = useRef<(clientX: number, clientY: number, pointerId?: number) => void>(() => {});
+  const finishDrag = (clientX: number, clientY: number, pointerId?: number) => {
+    const active = draggingRef.current;
+    if (!active) return;
+    if (pointerId !== undefined && active.pointerId !== pointerId) return;
+    const from = active.from;
+    draggingRef.current = null;
+    setDragging(null);
+    try {
+      if (pointerId !== undefined && boardRef.current?.hasPointerCapture(pointerId)) {
+        boardRef.current.releasePointerCapture(pointerId);
+      }
+    } catch {
+      // ignore
+    }
+    const target = getSquareFromPoint(clientX, clientY);
+    if (target && target !== from) {
+      attemptMove(from, target);
+    }
+  };
+  finishDragRef.current = finishDrag;
+
+  useEffect(() => {
+    if (!dragging) return;
+    const onWinMove = (e: PointerEvent) => {
+      const active = draggingRef.current;
+      if (!active || active.pointerId !== e.pointerId) return;
+      const rect = boardRef.current?.getBoundingClientRect();
+      if (!rect) return;
+      const x = e.clientX - rect.left;
+      const y = e.clientY - rect.top;
+      active.x = x;
+      active.y = y;
+      if (dragGhostRef.current) {
+        dragGhostRef.current.style.left = `${x}px`;
+        dragGhostRef.current.style.top = `${y}px`;
+      }
+    };
+    const onWinUp = (e: PointerEvent) => {
+      finishDragRef.current(e.clientX, e.clientY, e.pointerId);
+    };
+    const onWinCancel = (e: PointerEvent) => {
+      const active = draggingRef.current;
+      if (!active || active.pointerId !== e.pointerId) return;
+      draggingRef.current = null;
+      setDragging(null);
+    };
+    window.addEventListener('pointermove', onWinMove, { passive: true });
+    window.addEventListener('pointerup', onWinUp);
+    window.addEventListener('pointercancel', onWinCancel);
+    return () => {
+      window.removeEventListener('pointermove', onWinMove);
+      window.removeEventListener('pointerup', onWinUp);
+      window.removeEventListener('pointercancel', onWinCancel);
+    };
+  }, [dragging]);
+
   const handlePointerDown = (e: React.PointerEvent, sq: Square) => {
     if (e.button === 2) {
       rightDragFrom.current = sq;
@@ -228,12 +293,10 @@ export const ChessBoard: React.FC<ChessBoardProps> = ({
       if (moveInput !== 'tap') {
         const rect = boardRef.current?.getBoundingClientRect();
         if (rect) {
-          setDragging({
-            from: sq,
-            piece,
-            x: e.clientX - rect.left,
-            y: e.clientY - rect.top,
-          });
+          const x = e.clientX - rect.left;
+          const y = e.clientY - rect.top;
+          draggingRef.current = { from: sq, piece, x, y, pointerId: e.pointerId };
+          setDragging({ from: sq, piece, x, y });
           try {
             boardRef.current?.setPointerCapture(e.pointerId);
           } catch {
@@ -248,10 +311,18 @@ export const ChessBoard: React.FC<ChessBoardProps> = ({
   };
 
   const handlePointerMove = (e: React.PointerEvent) => {
-    if (!dragging) return;
+    const active = draggingRef.current;
+    if (!active || active.pointerId !== e.pointerId) return;
     const rect = boardRef.current?.getBoundingClientRect();
     if (!rect) return;
-    setDragging({ ...dragging, x: e.clientX - rect.left, y: e.clientY - rect.top });
+    const x = e.clientX - rect.left;
+    const y = e.clientY - rect.top;
+    active.x = x;
+    active.y = y;
+    if (dragGhostRef.current) {
+      dragGhostRef.current.style.left = `${x}px`;
+      dragGhostRef.current.style.top = `${y}px`;
+    }
   };
 
   const handlePointerUp = (e: React.PointerEvent) => {
@@ -278,20 +349,7 @@ export const ChessBoard: React.FC<ChessBoardProps> = ({
       return;
     }
 
-    if (!dragging) return;
-    const target = getSquareFromPoint(e.clientX, e.clientY);
-    const from = dragging.from;
-    setDragging(null);
-    try {
-      if (boardRef.current?.hasPointerCapture(e.pointerId)) {
-        boardRef.current.releasePointerCapture(e.pointerId);
-      }
-    } catch {
-      // ignore
-    }
-    if (target && target !== from) {
-      attemptMove(from, target);
-    }
+    finishDrag(e.clientX, e.clientY, e.pointerId);
   };
 
   const [focusedSq, setFocusedSq] = useState<Square | null>(null);
@@ -363,9 +421,9 @@ export const ChessBoard: React.FC<ChessBoardProps> = ({
         onContextMenu={(e) => e.preventDefault()}
         onPointerMove={handlePointerMove}
         onPointerUp={handlePointerUp}
-        onPointerCancel={() => setDragging(null)}
-        onPointerLeave={(e) => {
-          if (dragging && e.pointerType === 'mouse') setDragging(null);
+        onPointerCancel={() => {
+          draggingRef.current = null;
+          setDragging(null);
         }}
       >
       {/* Blender 3D Beveled Woodgrain 8x8 Board Surface (horizontally aligned so a8 & h1 are light) */}
@@ -461,7 +519,7 @@ export const ChessBoard: React.FC<ChessBoardProps> = ({
                 {/* Piece */}
                 {piece && !isBeingDragged && (
                   <div
-                    className="w-[92%] h-[92%] flex items-center justify-center z-10 pointer-events-none transition-transform duration-100"
+                    className="w-full h-full flex items-center justify-center z-10 pointer-events-none"
                     style={{
                       transform: rotateTopPieces && piece.color === 'b' ? 'rotate(180deg)' : undefined,
                     }}
@@ -522,11 +580,12 @@ export const ChessBoard: React.FC<ChessBoardProps> = ({
       {/* Drag Ghost Piece */}
       {dragging && (
         <div
-          className="absolute pointer-events-none z-30 w-[14.5%] h-[14.5%]"
+          ref={dragGhostRef}
+          className="absolute pointer-events-none z-30 w-[13.5%] h-[13.5%]"
           style={{
             left: dragging.x,
             top: dragging.y,
-            transform: 'translate(-50%, -55%) scale(1.12)',
+            transform: 'translate(-50%, -55%) scale(1.1)',
           }}
         >
           <ChessPiece color={dragging.piece.color} type={dragging.piece.type} set={pieceSet} />

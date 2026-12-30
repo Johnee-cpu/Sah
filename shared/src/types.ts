@@ -54,9 +54,6 @@ export const PRESET_TIME_CONTROLS: TimeControl[] = [
   { label: '3+2', timeClass: 'blitz', initialMs: 180_000, incrementMs: 2_000 },
   { label: '5+0', timeClass: 'blitz', initialMs: 300_000, incrementMs: 0 },
   { label: '10+0', timeClass: 'rapid', initialMs: 600_000, incrementMs: 0 },
-  { label: '10+5', timeClass: 'rapid', initialMs: 600_000, incrementMs: 5_000 },
-  { label: '15+10', timeClass: 'rapid', initialMs: 900_000, incrementMs: 10_000 },
-  { label: '30+0', timeClass: 'classical', initialMs: 1_800_000, incrementMs: 0 },
   { label: '1 day', timeClass: 'daily', initialMs: 86_400_000, incrementMs: 0, daysPerMove: 1 },
   { label: '3 days', timeClass: 'daily', initialMs: 259_200_000, incrementMs: 0, daysPerMove: 3 },
 ];
