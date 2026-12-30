@@ -1,0 +1,37 @@
+# Dependencies & build outputs
+node_modules/
+**/dist/
+**/build/
+*.tsbuildinfo
+coverage/
+
+# Massive lockfiles & logs
+package-lock.json
+*.log
+
+# Binary / rendered assets & Stockfish WASM
+client/public/assets/
+client/public/stockfish/
+*.png
+*.jpg
+*.jpeg
+*.webp
+*.gif
+*.ico
+*.wasm
+*.blend
+*.blend1
+
+# Generated native wrappers & installers
+client/android/
+client/ios/
+*.apk
+*.ipa
+*.dmg
+*.exe
+
+# Local secrets & databases
+.env
+.env.*
+server/prisma/*.db
+server/prisma/*.db-journal

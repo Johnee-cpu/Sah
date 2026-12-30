@@ -41,4 +41,9 @@ node_modules/@capacitor/
 client/android/
 .github/
 *.apk
-
+client/ios/
+*.ipa
+*.dmg
+*.exe
+*.blend
+*.blend1
