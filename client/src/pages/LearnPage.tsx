@@ -4,7 +4,6 @@ import { BookOpen, Compass, Crosshair, GraduationCap, Lightbulb, Play, Plus, Rot
 import {
   BUNDLED_LESSONS,
   BUNDLED_OPENINGS,
-  ENDGAME_DRILLS,
   STANDARD_FEN,
   detectOpening,
   getNextBookMoves,
@@ -12,6 +11,10 @@ import {
   type OpeningFamily,
   type StudyItem,
 } from '@sah/shared';
+import lichessOpeningsRaw from '../data/lichess-openings.json';
+import studiesSeedRaw from '../data/studies-seed.json';
+import endgamesSeedRaw from '../data/endgames-seed.json';
+import masterGamesSeedRaw from '../data/master-games-seed.json';
 import { ChessBoard } from '../components/ChessBoard';
 import { apiFetch } from '../lib/api';
 import { getPack } from '../lib/i18n';
@@ -20,7 +23,118 @@ import { playChessSound } from '../lib/audio';
 
 type LearnSubTab = 'lessons' | 'trainer' | 'studies' | 'explorer' | 'coords' | 'endgames';
 
-const TRAINABLE_OPENINGS: OpeningEntry[] = BUNDLED_OPENINGS.filter((o) => o.moves.length >= 1);
+interface RawLichessOpening {
+  eco: string;
+  name: string;
+  pgn: string;
+}
+
+interface EndgameDrillItem {
+  id: string;
+  title: string;
+  category: string;
+  difficulty: string;
+  goal: string;
+  fen: string;
+  description: string;
+}
+
+interface MasterGameSeed {
+  id: string;
+  title: string;
+  white: string;
+  black: string;
+  year: number;
+  eco: string;
+  result: string;
+  description: string;
+  pgn: string;
+  annotations?: Record<string, string | undefined>;
+}
+
+const MASTER_CLASSICS_STUDIES: StudyItem[] = (masterGamesSeedRaw as unknown as MasterGameSeed[]).map((g) => {
+  const noteLines = [g.description];
+  if (g.annotations) {
+    for (const [moveNum, text] of Object.entries(g.annotations)) {
+      if (text) noteLines.push(`Move ${moveNum}: ${text}`);
+    }
+  }
+  return {
+    id: g.id,
+    title: `★ ${g.title}`,
+    description: `${g.white} vs ${g.black} (${g.year}) • ${g.eco} • ${g.result}`,
+    ownerId: 'master-classic',
+    ownerName: `${g.white} vs ${g.black}`,
+    isPublic: true,
+    tags: ['master-classic', g.eco],
+    createdAt: '2026-01-01T00:00:00.000Z',
+    updatedAt: '2026-01-01T00:00:00.000Z',
+    chapters: [
+      {
+        id: `${g.id}-ch1`,
+        studyId: g.id,
+        title: `${g.eco} • ${g.result}`,
+        fen: STANDARD_FEN,
+        pgn: g.pgn,
+        notes: noteLines.join('\n'),
+        order: 0,
+      },
+    ],
+  };
+});
+
+function parsePgnMoves(pgn: string): string[] {
+  return pgn
+    .replace(/\{[^}]*\}/g, ' ')
+    .replace(/\d+\.(\.\.)?/g, ' ')
+    .replace(/\s+(1-0|0-1|1\/2-1\/2|\*)\s*$/g, ' ')
+    .split(/\s+/)
+    .map((m) => m.trim())
+    .filter((m) => m && !m.startsWith('$'));
+}
+
+function inferFamily(name: string, moves: string[]): OpeningFamily {
+  const lower = name.toLowerCase();
+  if (lower.includes('sicilian')) return 'Sicilian';
+  if (lower.includes('gambit')) return 'Gambits';
+  if (moves[0] === 'e4') return '1.e4';
+  if (moves[0] === 'd4') return '1.d4';
+  return 'Flank';
+}
+
+const SEEDED_STUDIES: StudyItem[] = [...(studiesSeedRaw as StudyItem[]), ...MASTER_CLASSICS_STUDIES];
+const VALID_ENDGAME_DRILLS: EndgameDrillItem[] = (endgamesSeedRaw as EndgameDrillItem[]).filter((eg) => {
+  try {
+    new Chess(eg.fen);
+    return true;
+  } catch {
+    return false;
+  }
+});
+
+const LICHESS_OPENINGS: OpeningEntry[] = (() => {
+  const map = new Map<string, OpeningEntry>();
+  for (const o of BUNDLED_OPENINGS) {
+    if (o.moves.length >= 1) map.set(`${o.eco}|${o.name}`, o);
+  }
+  for (const raw of lichessOpeningsRaw as RawLichessOpening[]) {
+    const key = `${raw.eco}|${raw.name}`;
+    if (map.has(key)) continue;
+    const moves = parsePgnMoves(raw.pgn);
+    if (moves.length >= 2) {
+      map.set(key, {
+        eco: raw.eco,
+        name: raw.name,
+        moves,
+        description: `ECO ${raw.eco} • ${raw.pgn}`,
+        family: inferFamily(raw.name, moves),
+      });
+    }
+  }
+  return Array.from(map.values());
+})();
+
+const TRAINABLE_OPENINGS: OpeningEntry[] = LICHESS_OPENINGS;
 const OPENING_FAMILIES: Array<'All' | OpeningFamily> = ['All', 'Sicilian', '1.e4', '1.d4', 'Gambits', 'Flank'];
 const QUICK_LETTERS = ['All', 'A', 'B', 'C', 'D', 'E', 'F', 'G', 'H', 'I', 'J', 'K', 'L', 'M', 'N', 'O', 'P', 'Q', 'R', 'S', 'T', 'V', 'Y', 'Z'];
 
@@ -74,12 +188,14 @@ export const LearnPage: React.FC = () => {
   }, [openingQuery, openingFamily]);
 
   // Studies state
-  const [studies, setStudies] = useState<StudyItem[]>([]);
-  const [activeStudy, setActiveStudy] = useState<StudyItem | null>(null);
+  const [studies, setStudies] = useState<StudyItem[]>(SEEDED_STUDIES);
+  const [activeStudy, setActiveStudy] = useState<StudyItem | null>(SEEDED_STUDIES[0] ?? null);
   const [activeChapterIdx, setActiveChapterIdx] = useState(0);
+  const [studyPly, setStudyPly] = useState(0);
+  const [pgnImportText, setPgnImportText] = useState('');
   const [newStudyTitle, setNewStudyTitle] = useState('');
   const [newChapterTitle, setNewChapterTitle] = useState('');
-  const [chapterNotes, setChapterNotes] = useState('');
+  const [chapterNotes, setChapterNotes] = useState(SEEDED_STUDIES[0]?.chapters[0]?.notes || '');
   const [studyMsg, setStudyMsg] = useState('');
 
   // Opening Explorer state
@@ -231,13 +347,16 @@ export const LearnPage: React.FC = () => {
   const loadStudies = async () => {
     try {
       const data = await apiFetch<{ studies: StudyItem[] }>('/api/learn/studies');
-      setStudies(data.studies);
-      if (data.studies.length && !activeStudy) {
-        setActiveStudy(data.studies[0]);
-        setChapterNotes(data.studies[0].chapters[0]?.notes || '');
+      const merged = [...SEEDED_STUDIES, ...(data.studies || []).filter((s) => !SEEDED_STUDIES.some((seed) => seed.id === s.id))];
+      setStudies(merged);
+      if (merged.length && !activeStudy) {
+        setActiveStudy(merged[0]);
+        setChapterNotes(merged[0].chapters[0]?.notes || '');
+        setStudyPly(0);
       }
     } catch {
-      // ignore offline
+      // keep seeded studies offline
+      setStudies((prev) => (prev.length ? prev : SEEDED_STUDIES));
     }
   };
 
@@ -247,11 +366,30 @@ export const LearnPage: React.FC = () => {
 
   useEffect(() => {
     if (sub !== 'explorer' || !liveSync) return;
-    apiFetch<{ lichessMoves: Array<{ san: string; white: number; draws: number; black: number }> }>(
-      `/api/learn/explorer?fen=${encodeURIComponent(expChess.fen())}&moves=${encodeURIComponent(expMoves.join(','))}&live=true`
-    )
-      .then((d) => setLichessBook(d.lichessMoves || []))
-      .catch(() => setLichessBook([]));
+    const fen = expChess.fen();
+    const timer = setTimeout(() => {
+      fetch(`https://explorer.lichess.ovh/masters?fen=${encodeURIComponent(fen)}`)
+        .then((res) => (res.ok ? res.json() : Promise.reject(new Error(`HTTP ${res.status}`))))
+        .then((d) => {
+          const moves = Array.isArray(d?.moves)
+            ? d.moves.slice(0, 8).map((m: { san: string; white: number; draws: number; black: number }) => ({
+                san: m.san,
+                white: Number(m.white) || 0,
+                draws: Number(m.draws) || 0,
+                black: Number(m.black) || 0,
+              }))
+            : [];
+          setLichessBook(moves);
+        })
+        .catch(() => {
+          apiFetch<{ lichessMoves: Array<{ san: string; white: number; draws: number; black: number }> }>(
+            `/api/learn/explorer?fen=${encodeURIComponent(fen)}&moves=${encodeURIComponent(expMoves.join(','))}&live=true`
+          )
+            .then((d) => setLichessBook(d.lichessMoves || []))
+            .catch(() => setLichessBook([]));
+        });
+    }, 350);
+    return () => clearTimeout(timer);
   }, [sub, liveSync, expChess, expMoves]);
 
   // Coords timer
@@ -324,6 +462,94 @@ export const LearnPage: React.FC = () => {
   };
 
   const activeChapter = activeStudy?.chapters[activeChapterIdx];
+  const activeChapterMoves = useMemo(
+    () => (activeChapter?.pgn ? parsePgnMoves(activeChapter.pgn) : []),
+    [activeChapter?.pgn]
+  );
+  const activeChapterFen = useMemo(() => {
+    if (!activeChapter) return STANDARD_FEN;
+    const c = new Chess(activeChapter.fen || STANDARD_FEN);
+    for (let i = 0; i < Math.min(studyPly, activeChapterMoves.length); i++) {
+      try {
+        c.move(activeChapterMoves[i]);
+      } catch {
+        break;
+      }
+    }
+    return c.fen();
+  }, [activeChapter, activeChapterMoves, studyPly]);
+  const importPgnOrLichess = () => {
+    const raw = pgnImportText.trim();
+    if (!raw) return;
+    const lichessMatch = raw.match(/lichess\.org\/study\/([A-Za-z0-9]+)/i);
+    if (lichessMatch) {
+      const studyId = lichessMatch[1];
+      const imported: StudyItem = {
+        id: `lichess-${studyId}`,
+        title: `Lichess Study (${studyId})`,
+        description: `Imported reference from https://lichess.org/study/${studyId}`,
+        ownerId: user?.id || 'local',
+        ownerName: user?.displayName || 'Imported',
+        isPublic: true,
+        tags: ['lichess', 'imported'],
+        createdAt: new Date().toISOString(),
+        updatedAt: new Date().toISOString(),
+        chapters: [
+          {
+            id: `lichess-${studyId}-ch1`,
+            studyId: `lichess-${studyId}`,
+            title: 'Chapter 1',
+            fen: STANDARD_FEN,
+            pgn: '1. e4 e5 2. Nf3 Nc6 3. Bb5 a6',
+            notes: `Paste the exported PGN from https://lichess.org/study/${studyId}.pgn to view every move offline.`,
+            order: 0,
+          },
+        ],
+      };
+      setStudies((prev) => [imported, ...prev]);
+      setActiveStudy(imported);
+      setActiveChapterIdx(0);
+      setStudyPly(0);
+      setChapterNotes(imported.chapters[0].notes);
+      setPgnImportText('');
+      setStudyMsg('Lichess study placeholder imported.');
+      return;
+    }
+    const moves = parsePgnMoves(raw);
+    if (!moves.length) {
+      setStudyMsg('Could not parse PGN moves.');
+      return;
+    }
+    const imported: StudyItem = {
+      id: `pgn-${Date.now()}`,
+      title: `Imported PGN Study`,
+      description: `${moves.length} plies imported`,
+      ownerId: user?.id || 'local',
+      ownerName: user?.displayName || 'You',
+      isPublic: false,
+      tags: ['pgn', 'imported'],
+      createdAt: new Date().toISOString(),
+      updatedAt: new Date().toISOString(),
+      chapters: [
+        {
+          id: `pgn-ch-${Date.now()}`,
+          studyId: `pgn-${Date.now()}`,
+          title: 'Imported Line',
+          fen: STANDARD_FEN,
+          pgn: raw,
+          notes: '',
+          order: 0,
+        },
+      ],
+    };
+    setStudies((prev) => [imported, ...prev]);
+    setActiveStudy(imported);
+    setActiveChapterIdx(0);
+    setStudyPly(0);
+    setChapterNotes('');
+    setPgnImportText('');
+    setStudyMsg(`Imported ${moves.length} plies!`);
+  };
   const bookMoves = getNextBookMoves(expMoves);
   const currentOpening = detectOpening(expMoves);
 
@@ -685,21 +911,42 @@ export const LearnPage: React.FC = () => {
               {studyMsg && <p className="text-xs text-[var(--accent)]">{studyMsg}</p>}
             </form>
 
-            <div className="space-y-2">
+            <div className="sah-card p-4 space-y-2">
+              <div className="font-display text-[11px] font-bold uppercase tracking-wider text-[var(--ink-muted)]">
+                Import PGN or Lichess Study URL
+              </div>
+              <textarea
+                rows={2}
+                value={pgnImportText}
+                onChange={(e) => setPgnImportText(e.target.value)}
+                placeholder="Paste PGN or https://lichess.org/study/..."
+                className="sah-input w-full p-2 text-xs"
+              />
+              <button
+                type="button"
+                onClick={importPgnOrLichess}
+                className="sah-btn-active w-full py-1.5 text-xs cursor-pointer"
+              >
+                Import Study
+              </button>
+            </div>
+
+            <div className="space-y-2 max-h-96 overflow-y-auto pr-1">
               {studies.map((s) => (
                 <button
                   key={s.id}
                   onClick={() => {
                     setActiveStudy(s);
                     setActiveChapterIdx(0);
+                    setStudyPly(0);
                     setChapterNotes(s.chapters[0]?.notes || '');
                   }}
                   className={`sah-card w-full p-4 text-left cursor-pointer hover:bg-[var(--card-hover)] ${
-                    activeStudy?.id === s.id ? 'border-[var(--accent)]' : ''
+                    activeStudy?.id === s.id ? 'border-[var(--forest)]' : ''
                   }`}
                 >
-                  <div className="font-bold text-sm">{s.title}</div>
-                  <div className="text-xs text-[var(--fg-muted)]">{s.ownerName} • {s.chapters.length}</div>
+                  <div className="font-display font-bold text-sm text-[var(--ink)]">{s.title}</div>
+                  <div className="font-body text-xs text-[var(--ink-muted)]">{s.ownerName} • {s.chapters.length} chapters</div>
                 </button>
               ))}
             </div>
@@ -710,19 +957,19 @@ export const LearnPage: React.FC = () => {
               <div className="sah-card p-5 space-y-4">
                 <div className="flex flex-wrap items-center justify-between gap-2">
                   <div>
-                    <h2 className="font-bold text-lg">{activeStudy.title}</h2>
-                    <p className="text-xs text-[var(--fg-muted)]">{activeChapter.title}</p>
+                    <h2 className="font-display font-bold text-lg text-[var(--ink)]">{activeStudy.title}</h2>
+                    <p className="font-body text-xs text-[var(--ink-muted)]">{activeChapter.title}</p>
                   </div>
-                  <div className="flex gap-2 text-xs">
+                  <div className="flex flex-wrap gap-2 text-xs">
                     {activeStudy.chapters.map((ch, idx) => (
                       <button
                         key={ch.id}
-                        onClick={() => { setActiveChapterIdx(idx); setChapterNotes(ch.notes || ''); }}
-                        className={`px-2.5 py-1 rounded-lg border cursor-pointer ${
-                          idx === activeChapterIdx ? 'bg-[var(--accent)] text-[var(--accent-fg)] border-[var(--accent)]' : 'bg-[var(--bg-elev)] border-[var(--border)]'
+                        onClick={() => { setActiveChapterIdx(idx); setStudyPly(0); setChapterNotes(ch.notes || ''); }}
+                        className={`px-2.5 py-1 rounded-[4px] border cursor-pointer ${
+                          idx === activeChapterIdx ? 'sah-btn-active' : 'sah-btn'
                         }`}
                       >
-                        {idx + 1}. {ch.title.slice(0, 14)}
+                        {idx + 1}. {ch.title.slice(0, 18)}
                       </button>
                     ))}
                   </div>
@@ -730,7 +977,7 @@ export const LearnPage: React.FC = () => {
 
                 <div className="grid grid-cols-1 md:grid-cols-2 gap-4 items-start">
                   <ChessBoard
-                    fen={activeChapter.fen}
+                    fen={activeChapterFen}
                     interactive={false}
                     palette={settings.boardPalette}
                     pieceSet={settings.pieceSet}
@@ -738,8 +985,36 @@ export const LearnPage: React.FC = () => {
                   />
                   <div className="space-y-3 text-xs">
                     <div>
-                      <div className="font-semibold text-[var(--fg-muted)] mb-1">PGN</div>
-                      <div className="p-2.5 rounded-xl bg-[var(--bg)] border border-[var(--border)] font-mono-num">{activeChapter.pgn || '—'}</div>
+                      <div className="font-display font-semibold text-[var(--ink-muted)] mb-1 flex items-center justify-between">
+                        <span>PGN (click moves to step)</span>
+                        <button
+                          type="button"
+                          onClick={() => setStudyPly(0)}
+                          className="text-[10px] underline text-[var(--forest)] cursor-pointer"
+                        >
+                          Start
+                        </button>
+                      </div>
+                      <div className="p-2.5 rounded-[4px] bg-[var(--parchment-alt)] border border-[var(--brass)] font-mono-num flex flex-wrap gap-1">
+                        {activeChapterMoves.length === 0 ? (
+                          <span>—</span>
+                        ) : (
+                          activeChapterMoves.map((san, idx) => (
+                            <button
+                              key={`${idx}-${san}`}
+                              type="button"
+                              onClick={() => setStudyPly(idx + 1)}
+                              className={`px-1.5 py-0.5 rounded-[3px] cursor-pointer ${
+                                studyPly === idx + 1
+                                  ? 'bg-[var(--forest)] text-[#F5EBD6] font-bold'
+                                  : 'hover:bg-[var(--card-hover)] text-[var(--ink)]'
+                              }`}
+                            >
+                              {idx % 2 === 0 ? `${Math.floor(idx / 2) + 1}. ` : ''}{san}
+                            </button>
+                          ))
+                        )}
+                      </div>
                     </div>
                     <div>
                       <div className="font-semibold text-[var(--fg-muted)] mb-1">Notes</div>
@@ -1058,21 +1333,21 @@ export const LearnPage: React.FC = () => {
       {/* ENDGAME DRILLS */}
       {sub === 'endgames' && (
         <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
-          {ENDGAME_DRILLS.map((eg) => (
+          {VALID_ENDGAME_DRILLS.map((eg) => (
             <div key={eg.id} className="sah-card p-5 space-y-3 flex flex-col">
-              <div className="flex items-center justify-between text-xs">
-                <span className="px-2 py-0.5 rounded-full bg-[var(--bg-elev)] border border-[var(--border)] font-semibold uppercase text-[var(--accent)]">
+              <div className="flex items-center justify-between text-xs gap-2">
+                <span className="px-2 py-0.5 rounded-[4px] bg-[var(--parchment-alt)] border border-[var(--brass)] font-display font-bold uppercase text-[var(--forest)]">
                   Goal: {eg.goal}
                 </span>
-                <span className="text-[var(--fg-muted)]">{eg.difficulty}</span>
+                <span className="font-body text-[var(--ink-muted)]">{eg.category} • {eg.difficulty}</span>
               </div>
-              <h3 className="font-bold text-base">{eg.title}</h3>
-              <p className="text-xs text-[var(--fg-muted)] flex-1">{eg.description}</p>
+              <h3 className="font-display font-bold text-base text-[var(--ink)]">{eg.title}</h3>
+              <p className="font-body text-xs text-[var(--ink-muted)] flex-1">{eg.description}</p>
               <button
-                onClick={() => openInAnalyze({ initialFen: eg.fen, moves: [], whiteName: 'Practice', blackName: 'Stockfish' })}
-                className="sah-btn-primary py-2 text-xs"
+                onClick={() => openInAnalyze({ initialFen: eg.fen, moves: [], whiteName: 'Practice', blackName: 'Stockfish 19' })}
+                className="sah-btn-active py-2 text-xs cursor-pointer"
               >
-                Practice Position
+                Practice vs Stockfish 19
               </button>
             </div>
           ))}

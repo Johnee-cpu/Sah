@@ -1,0 +1,191 @@
+[
+  {
+    "id": "eg-lucena",
+    "title": "Lucena Position (Build a Bridge)",
+    "category": "Rook",
+    "difficulty": "Intermediate",
+    "goal": "Win",
+    "fen": "1K1k4/1P6/8/8/8/8/r7/4R3 w - - 0 1",
+    "description": "Use Re4 followed by Kc7/Kd7-e6 to shelter your king from checks with the rook bridge."
+  },
+  {
+    "id": "eg-philidor",
+    "title": "Philidor Position",
+    "category": "Rook",
+    "difficulty": "Intermediate",
+    "goal": "Draw",
+    "fen": "3k4/8/8/3PK3/8/8/r7/4R3 b - - 0 1",
+    "description": "Hold the 6th rank with your rook until the pawn advances, then switch to back-rank checks."
+  },
+  {
+    "id": "eg-opposition",
+    "title": "Basic King & Pawn Opposition",
+    "category": "Pawn",
+    "difficulty": "Beginner",
+    "goal": "Win",
+    "fen": "4k3/8/4K3/4P3/8/8/8/8 w - - 0 1",
+    "description": "Maintain key squares ahead of your passed e-pawn to escort it to promotion."
+  },
+  {
+    "id": "eg-distant-opp",
+    "title": "Distant Opposition Race",
+    "category": "Pawn",
+    "difficulty": "Intermediate",
+    "goal": "Draw",
+    "fen": "8/8/8/8/4k3/8/4P3/4K3 b - - 0 1",
+    "description": "Seize distant opposition to prevent White's king from infiltrating the key squares."
+  },
+  {
+    "id": "eg-rule-square",
+    "title": "Rule of the Square",
+    "category": "Pawn",
+    "difficulty": "Beginner",
+    "goal": "Draw",
+    "fen": "8/8/8/P7/8/8/6k1/7K b - - 0 1",
+    "description": "Check whether Black's king can step inside the pawn's promotion square in time."
+  },
+  {
+    "id": "eg-kq-vs-k",
+    "title": "Queen & King Checkmate",
+    "category": "Mate",
+    "difficulty": "Beginner",
+    "goal": "Win",
+    "fen": "8/8/8/4k3/8/8/8/4K2Q w - - 0 1",
+    "description": "Restrict the lone king to the edge with your queen, then bring your king in for mate."
+  },
+  {
+    "id": "eg-kr-vs-k",
+    "title": "Rook & King Checkmate",
+    "category": "Mate",
+    "difficulty": "Beginner",
+    "goal": "Win",
+    "fen": "8/8/8/4k3/8/8/8/R3K3 w - - 0 1",
+    "description": "Use the box method with your rook and opposition with your king to force back-rank mate."
+  },
+  {
+    "id": "eg-vancura",
+    "title": "Vancura Position Defense",
+    "category": "Rook",
+    "difficulty": "Advanced",
+    "goal": "Draw",
+    "fen": "R7/P7/8/8/8/k7/6r1/7K b - - 0 1",
+    "description": "Attack the a7 pawn laterally from the 6th rank to stop White's king from hiding."
+  },
+  {
+    "id": "eg-q-vs-rpawn",
+    "title": "Queen vs Rook Pawn (7th Rank)",
+    "category": "Queen",
+    "difficulty": "Intermediate",
+    "goal": "Draw",
+    "fen": "8/8/8/8/8/3Q4/p7/1k4K1 b - - 0 1",
+    "description": "Threaten stalemate in the corner to force a draw against the queen."
+  },
+  {
+    "id": "eg-q-vs-cpawn",
+    "title": "Queen vs Bishop Pawn (7th Rank)",
+    "category": "Queen",
+    "difficulty": "Intermediate",
+    "goal": "Draw",
+    "fen": "8/8/8/8/4Q3/8/2p5/1k4K1 b - - 0 1",
+    "description": "Use the c2 pawn stalemate trick to hold the draw when the winning king is too far."
+  },
+  {
+    "id": "eg-wrong-bishop",
+    "title": "Wrong-Colored Rook Pawn",
+    "category": "Minor Piece",
+    "difficulty": "Beginner",
+    "goal": "Draw",
+    "fen": "7k/8/8/8/7P/6K1/8/3B4 w - - 0 1",
+    "description": "If the bishop does not control the promotion square h8, Black draws by sitting in the corner."
+  },
+  {
+    "id": "eg-kbb-vs-k",
+    "title": "Two Bishops Checkmate",
+    "category": "Mate",
+    "difficulty": "Intermediate",
+    "goal": "Win",
+    "fen": "8/8/8/4k3/8/8/2BB4/4K3 w - - 0 1",
+    "description": "Drive the defending king into any corner using a sliding wall of both bishops."
+  },
+  {
+    "id": "eg-triangulation",
+    "title": "Triangulation & Zugzwang",
+    "category": "Pawn",
+    "difficulty": "Advanced",
+    "goal": "Win",
+    "fen": "8/8/2pk4/3p4/3PK3/8/8/8 w - - 0 1",
+    "description": "Lose a tempo with your king to pass the move to Black and force a decisive concession."
+  },
+  {
+    "id": "eg-outside-passed",
+    "title": "Outside Passed Pawn",
+    "category": "Pawn",
+    "difficulty": "Intermediate",
+    "goal": "Win",
+    "fen": "8/5pp1/8/P7/8/5K2/5PP1/6k1 w - - 0 1",
+    "description": "Decoy the enemy king toward the a-file, then invade and harvest the kingside pawns."
+  },
+  {
+    "id": "eg-k-vs-p-key",
+    "title": "Sixth-Rank Pawn Rule",
+    "category": "Pawn",
+    "difficulty": "Beginner",
+    "goal": "Win",
+    "fen": "4k3/8/4PK2/8/8/8/8/8 w - - 0 1",
+    "description": "When your king reaches the 6th rank in front of the pawn, it wins regardless of whose move it is."
+  },
+  {
+    "id": "eg-opp-bishops",
+    "title": "Opposite-Colored Bishops Blockade",
+    "category": "Minor Piece",
+    "difficulty": "Intermediate",
+    "goal": "Draw",
+    "fen": "8/8/3k4/3p4/3P4/2b1B3/5K2/8 b - - 0 1",
+    "description": "Set up a fortress on the bishop's color complex so extra pawns cannot advance."
+  },
+  {
+    "id": "eg-knight-vs-rpawn",
+    "title": "Knight vs Rook Pawn",
+    "category": "Minor Piece",
+    "difficulty": "Intermediate",
+    "goal": "Draw",
+    "fen": "8/8/8/8/8/1n6/p7/K7 b - - 0 1",
+    "description": "Maneuver carefully to keep White's king trapped or prevent stalemate tricks."
+  },
+  {
+    "id": "eg-rook-behind-passed",
+    "title": "Tarrasch Rule (Rook Behind Pawn)",
+    "category": "Rook",
+    "difficulty": "Beginner",
+    "goal": "Win",
+    "fen": "8/8/8/P7/8/2k5/r7/R3K3 w - - 0 1",
+    "description": "Keep your rook behind your passed pawn so its activity increases with every push."
+  },
+  {
+    "id": "eg-back-rank-def",
+    "title": "Short-Side / Long-Side Defense",
+    "category": "Rook",
+    "difficulty": "Advanced",
+    "goal": "Draw",
+    "fen": "4k3/8/8/4PK2/8/8/8/r3R3 b - - 0 1",
+    "description": "Put your king on the short side of the board and your rook on the long side for checking distance."
+  },
+  {
+    "id": "eg-passed-double",
+    "title": "Connected Passed Pawns",
+    "category": "Pawn",
+    "difficulty": "Beginner",
+    "goal": "Win",
+    "fen": "8/8/8/3k4/3PP3/8/4K3/8 w - - 0 1",
+    "description": "Advance connected passed pawns together—the rear pawn defends the front one against king captures."
+  },
+  {
+    "id": "eg-knights-fork",
+    "title": "Knight Activity Endgame",
+    "category": "Minor Piece",
+    "difficulty": "Intermediate",
+    "goal": "Win",
+    "fen": "8/5k2/4p3/3pP3/3N4/5K2/8/8 w - - 0 1",
+    "description": "Centralize your knight and king together to outplay passive defenders."
+  }
+]

@@ -2,6 +2,7 @@ import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import { Chess, type Square } from 'chess.js';
 import { Flag, Flame, Lightbulb, Puzzle, RotateCw, Swords, Timer, Zap, CheckCircle2, XCircle } from 'lucide-react';
 import { BUNDLED_PUZZLES, hasFeature, type PuzzleItem } from '@sah/shared';
+import lichessPuzzlesRaw from '../data/lichess-puzzles.json';
 import { ChessBoard } from '../components/ChessBoard';
 import { TierBadge } from '../components/TierBadge';
 import { apiFetch } from '../lib/api';
@@ -10,20 +11,41 @@ import { getPack } from '../lib/i18n';
 import { playChessSound } from '../lib/audio';
 import { formatMoveForSpeech, speakQueued, waitForSpeechIdle } from '../lib/voice';
 
+const LICHESS_PUZZLES: PuzzleItem[] = (() => {
+  const raw = lichessPuzzlesRaw as PuzzleItem[];
+  const valid: PuzzleItem[] = [];
+  for (const p of raw) {
+    if (!p || !p.fen || !Array.isArray(p.moves) || p.moves.length < 2) continue;
+    try {
+      const c = new Chess(p.fen);
+      const setup = c.move({
+        from: p.moves[0].slice(0, 2),
+        to: p.moves[0].slice(2, 4),
+        promotion: p.moves[0][4] || undefined,
+      });
+      if (setup) valid.push(p);
+    } catch {
+      // skip invalid FEN/setup move
+    }
+  }
+  return valid.length ? valid : BUNDLED_PUZZLES;
+})();
+
 type PuzzleMode = 'rated' | 'daily' | 'rush3' | 'rush5' | 'survival' | 'storm' | 'streak' | 'battle';
 
 export const PuzzlesPage: React.FC = () => {
   const { user, settings, effectiveTier, openInAnalyze, setActiveTab } = useApp();
   const t = getPack(settings.language);
-  const [puzzles, setPuzzles] = useState<PuzzleItem[]>(BUNDLED_PUZZLES);
+  const [puzzles, setPuzzles] = useState<PuzzleItem[]>(LICHESS_PUZZLES);
   const [mode, setMode] = useState<PuzzleMode>('rated');
   const [theme, setTheme] = useState('all');
   const [index, setIndex] = useState(0);
-  const [stepIdx, setStepIdx] = useState(0);
-  const [chess, setChess] = useState<Chess>(() => new Chess(BUNDLED_PUZZLES[0].fen));
+  const [stepIdx, setStepIdx] = useState(1);
+  const [chess, setChess] = useState<Chess>(() => new Chess(LICHESS_PUZZLES[0].fen));
   const [orientation, setOrientation] = useState<'w' | 'b'>('w');
   const [feedback, setFeedback] = useState<'idle' | 'correct' | 'wrong' | 'solved' | 'resigned'>('idle');
   const [showHint, setShowHint] = useState(false);
+  const [showSolution, setShowSolution] = useState(false);
 
   // Rush / Storm / Streak / Battle state
   const [score, setScore] = useState(0);
@@ -32,32 +54,63 @@ export const PuzzlesPage: React.FC = () => {
   const [sessionActive, setSessionActive] = useState(false);
   const [oppBattleScore, setOppBattleScore] = useState(0);
   const [lastDelta, setLastDelta] = useState<number | null>(null);
+  const [rushBest, setRushBest] = useState<number>(() => {
+    try {
+      return Number(localStorage.getItem('sah_puzzle_rush_best') || '0') || 0;
+    } catch {
+      return 0;
+    }
+  });
+  const [dailyLoading, setDailyLoading] = useState(false);
+  const [dailyNotice, setDailyNotice] = useState('');
+
+  const updateRushBest = useCallback((nextScore: number) => {
+    setRushBest((prev) => {
+      if (nextScore > prev) {
+        try {
+          localStorage.setItem('sah_puzzle_rush_best', String(nextScore));
+        } catch {
+          // ignore storage errors
+        }
+        return nextScore;
+      }
+      return prev;
+    });
+  }, []);
 
   useEffect(() => {
-    apiFetch<{ puzzles: PuzzleItem[] }>(`/api/puzzles${theme !== 'all' ? `?theme=${encodeURIComponent(theme)}` : ''}`)
-      .then((res) => {
-        if (res.puzzles?.length) {
-          setPuzzles(res.puzzles);
-          setIndex(0);
-        }
-      })
-      .catch(() => {
-        const filtered =
-          theme === 'all' ? BUNDLED_PUZZLES : BUNDLED_PUZZLES.filter((p) => p.themes.includes(theme));
-        setPuzzles(filtered.length ? filtered : BUNDLED_PUZZLES);
-        setIndex(0);
-      });
+    const filtered =
+      theme === 'all' ? LICHESS_PUZZLES : LICHESS_PUZZLES.filter((p) => p.themes.includes(theme));
+    setPuzzles(filtered.length ? filtered : LICHESS_PUZZLES);
+    setIndex(0);
   }, [theme]);
 
-  const currentPuzzle = puzzles[index % puzzles.length] ?? BUNDLED_PUZZLES[0];
+  const currentPuzzle = puzzles[index % puzzles.length] ?? LICHESS_PUZZLES[0];
 
   const loadPuzzle = useCallback((pz: PuzzleItem) => {
     const c = new Chess(pz.fen);
+    let nextStepIdx = 0;
+    if (pz.moves.length >= 2) {
+      const setupUci = pz.moves[0];
+      try {
+        const applied = c.move({
+          from: setupUci.slice(0, 2),
+          to: setupUci.slice(2, 4),
+          promotion: setupUci[4] || undefined,
+        });
+        if (applied) {
+          nextStepIdx = 1;
+        }
+      } catch {
+        // leave at initial FEN if setup fails
+      }
+    }
     setChess(c);
     setOrientation(c.turn());
-    setStepIdx(0);
+    setStepIdx(nextStepIdx);
     setFeedback('idle');
     setShowHint(false);
+    setShowSolution(false);
     setLastDelta(null);
   }, []);
 
@@ -87,33 +140,87 @@ export const PuzzlesPage: React.FC = () => {
 
   const allThemes = useMemo(() => {
     const set = new Set<string>();
-    for (const p of BUNDLED_PUZZLES) for (const th of p.themes) set.add(th);
+    for (const p of LICHESS_PUZZLES) for (const th of p.themes) set.add(th);
     return ['all', ...Array.from(set)];
   }, []);
+
+  const loadDailyPuzzle = useCallback(async () => {
+    setDailyLoading(true);
+    setDailyNotice('');
+    try {
+      const res = await fetch('https://lichess.org/api/puzzle/daily');
+      if (!res.ok) throw new Error(`HTTP ${res.status}`);
+      const data = await res.json();
+      const pgn: string | undefined = data?.game?.pgn;
+      const solution: string[] | undefined = data?.puzzle?.solution;
+      if (pgn && Array.isArray(solution) && solution.length > 0) {
+        const c = new Chess();
+        c.loadPgn(pgn);
+        const fenAfterGame = c.fen();
+        const dailyItem: PuzzleItem = {
+          id: data?.puzzle?.id ? `lichess-daily-${data.puzzle.id}` : 'lichess-daily',
+          fen: fenAfterGame,
+          moves: solution,
+          rating: Number(data?.puzzle?.rating) || 1500,
+          themes: Array.isArray(data?.puzzle?.themes) ? data.puzzle.themes : ['daily'],
+          title: 'Lichess Puzzle of the Day',
+        };
+        setChess(new Chess(fenAfterGame));
+        setOrientation(c.turn());
+        setStepIdx(0);
+        setFeedback('idle');
+        setShowHint(false);
+        setShowSolution(false);
+        setLastDelta(null);
+        setPuzzles([dailyItem, ...LICHESS_PUZZLES]);
+        setIndex(0);
+        setDailyNotice('Live from Lichess');
+        setDailyLoading(false);
+        return;
+      }
+      throw new Error('Malformed daily puzzle response');
+    } catch {
+      const dayNum = Math.floor(Date.now() / 86_400_000);
+      const fallback = LICHESS_PUZZLES[dayNum % LICHESS_PUZZLES.length] ?? LICHESS_PUZZLES[0];
+      loadPuzzle(fallback);
+      setDailyNotice('Offline fallback (featured puzzle)');
+      setDailyLoading(false);
+    }
+  }, [loadPuzzle]);
 
   const startMode = (m: PuzzleMode) => {
     setMode(m);
     setScore(0);
     setStrikes(0);
     setOppBattleScore(0);
-    setIndex(Math.floor(Math.random() * puzzles.length));
+    setDailyNotice('');
     if (m === 'rush3' || m === 'storm' || m === 'battle') {
+      if (m === 'rush3') {
+        const sorted = [...LICHESS_PUZZLES].sort((a, b) => a.rating - b.rating);
+        const startIdx = sorted.findIndex((p) => p.rating >= 850);
+        setPuzzles(sorted);
+        setIndex(startIdx >= 0 ? startIdx : 0);
+      } else {
+        setIndex(Math.floor(Math.random() * puzzles.length));
+      }
       setTimeLeftSec(180);
       setSessionActive(true);
     } else if (m === 'rush5') {
+      setIndex(Math.floor(Math.random() * puzzles.length));
       setTimeLeftSec(300);
       setSessionActive(true);
     } else if (m === 'survival' || m === 'streak') {
+      setIndex(Math.floor(Math.random() * puzzles.length));
       setTimeLeftSec(null);
       setSessionActive(true);
     } else {
+      setPuzzles(theme === 'all' ? LICHESS_PUZZLES : LICHESS_PUZZLES.filter((p) => p.themes.includes(theme)));
+      setIndex(Math.floor(Math.random() * puzzles.length));
       setTimeLeftSec(null);
       setSessionActive(false);
     }
     if (m === 'daily') {
-      apiFetch<{ puzzle: PuzzleItem }>('/api/puzzles/daily')
-        .then((r) => loadPuzzle(r.puzzle))
-        .catch(() => loadPuzzle(BUNDLED_PUZZLES[0]));
+      void loadDailyPuzzle();
     }
   };
 
@@ -166,7 +273,11 @@ export const PuzzlesPage: React.FC = () => {
       const nextStep = stepIdx + 1;
       if (nextStep >= currentPuzzle.moves.length || c.isCheckmate()) {
         setFeedback('solved');
-        setScore((s) => s + 1);
+        setScore((s) => {
+          const next = s + 1;
+          if (mode === 'rush3') updateRushBest(next);
+          return next;
+        });
         if (mode === 'rated' || mode === 'daily') {
           apiFetch<{ ratingDelta: number }>(`/api/puzzles/${currentPuzzle.id}/attempt`, {
             method: 'POST',
@@ -270,6 +381,47 @@ export const PuzzlesPage: React.FC = () => {
         </div>
       </div>
 
+      {/* Quick Featured Row: Live Daily Puzzle & Puzzle Rush (3:00) */}
+      <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+        <button
+          type="button"
+          onClick={() => startMode('daily')}
+          className={`sah-card px-4 py-3 text-left flex items-center justify-between gap-3 cursor-pointer hover:bg-[var(--card-hover)] ${
+            mode === 'daily' ? 'border-[var(--forest)]' : ''
+          }`}
+        >
+          <div className="min-w-0">
+            <div className="font-display text-xs font-bold uppercase tracking-wider text-[var(--forest)] flex items-center gap-1.5">
+              <Flame size={13} /> {dailyLoading ? 'Loading Daily…' : 'Lichess Puzzle of the Day'}
+            </div>
+            <div className="font-body text-xs text-[var(--ink-muted)] truncate">
+              {dailyNotice || 'Live daily tactical challenge with offline fallback'}
+            </div>
+          </div>
+          <span className="sah-btn px-2.5 py-1 text-[11px] shrink-0">Play Daily</span>
+        </button>
+
+        <button
+          type="button"
+          onClick={() => startMode(mode === 'rush3' ? 'rated' : 'rush3')}
+          className={`sah-card px-4 py-3 text-left flex items-center justify-between gap-3 cursor-pointer hover:bg-[var(--card-hover)] ${
+            mode === 'rush3' ? 'border-[var(--forest)]' : ''
+          }`}
+        >
+          <div className="min-w-0">
+            <div className="font-display text-xs font-bold uppercase tracking-wider text-[var(--forest)] flex items-center gap-1.5">
+              <Timer size={13} /> Puzzle Rush (3:00 Streak)
+            </div>
+            <div className="font-body text-xs text-[var(--ink-muted)]">
+              Ascending ratings • 3 strikes • Best: <strong className="sah-clock text-[var(--ink)]">{rushBest}</strong>
+            </div>
+          </div>
+          <span className="sah-btn-active px-2.5 py-1 text-[11px] shrink-0">
+            {mode === 'rush3' ? 'Switch to Rated' : 'Start Rush'}
+          </span>
+        </button>
+      </div>
+
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-5 items-start">
         {/* Sticky non-jumping board column */}
         <div className="lg:col-span-7 lg:sticky lg:top-0 max-w-[min(580px,calc(100vh-205px))] mx-auto w-full space-y-2.5">
@@ -354,9 +506,25 @@ export const PuzzlesPage: React.FC = () => {
               ))}
             </div>
 
+            {showSolution && (
+              <div className="p-2.5 rounded-[4px] bg-[var(--parchment-alt)] border border-[var(--brass)] text-xs font-mono-num text-[var(--ink)]">
+                <span className="font-display font-bold uppercase text-[var(--forest)] mr-1.5">Solution:</span>
+                {currentPuzzle.moves.slice(stepIdx).join(' ')}
+              </div>
+            )}
+
             <div className="grid grid-cols-2 gap-2 text-xs">
               <button onClick={() => setShowHint(true)} className="sah-btn py-2 flex items-center justify-center gap-1.5">
                 <Lightbulb size={14} className="text-[var(--forest)]" /> {t.common.hint}
+              </button>
+              <button
+                onClick={() => {
+                  setShowHint(true);
+                  setShowSolution((v) => !v);
+                }}
+                className="sah-btn py-2 flex items-center justify-center gap-1.5"
+              >
+                <CheckCircle2 size={14} className="text-[var(--forest)]" /> {showSolution ? 'Hide Solution' : 'Show Solution'}
               </button>
               <button onClick={() => setOrientation((o) => (o === 'w' ? 'b' : 'w'))} className="sah-btn py-2 flex items-center justify-center gap-1.5">
                 <RotateCw size={14} /> {t.common.flip}
@@ -366,7 +534,7 @@ export const PuzzlesPage: React.FC = () => {
               </button>
               <button
                 onClick={() => openInAnalyze({ initialFen: currentPuzzle.fen, moves: [] })}
-                className="sah-btn py-2"
+                className="sah-btn py-2 col-span-2"
               >
                 {t.puzzles.analyze}
               </button>

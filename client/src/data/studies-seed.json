@@ -1,0 +1,312 @@
+[
+  {
+    "id": "study-italian-game",
+    "title": "Italian Game Master Repertoire",
+    "description": "Classical 1.e4 e5 plans with Giuoco Piano, Evans Gambit, and Fried Liver themes.",
+    "ownerId": "sah-seed",
+    "ownerName": "GrandSquare Coach",
+    "isPublic": true,
+    "tags": ["1.e4", "italian", "repertoire"],
+    "createdAt": "2026-01-01T00:00:00.000Z",
+    "updatedAt": "2026-01-01T00:00:00.000Z",
+    "chapters": [
+      {
+        "id": "it-ch1",
+        "studyId": "study-italian-game",
+        "title": "Giuoco Pianissimo Main Line",
+        "fen": "rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1",
+        "pgn": "1. e4 e5 2. Nf3 Nc6 3. Bc4 Bc5 4. c3 Nf6 5. d3 d6 6. O-O O-O 7. Re1 a6 8. a4 Ba7",
+        "notes": "White builds a flexible center with c3+d3 and maneuvers the b1-knight via d2-f1-g3.",
+        "order": 0
+      },
+      {
+        "id": "it-ch2",
+        "studyId": "study-italian-game",
+        "title": "Evans Gambit Attack",
+        "fen": "rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1",
+        "pgn": "1. e4 e5 2. Nf3 Nc6 3. Bc4 Bc5 4. b4 Bxb4 5. c3 Ba5 6. d4 exd4 7. O-O",
+        "notes": "Sacrifice the b-pawn for rapid central expansion and relentless pressure against f7.",
+        "order": 1
+      }
+    ]
+  },
+  {
+    "id": "study-sicilian-dragon",
+    "title": "Sicilian Defense: Dragon & Najdorf",
+    "description": "Sharp counterattacking setups against 1.e4 with thematic exchange sacrifices.",
+    "ownerId": "sah-seed",
+    "ownerName": "GrandSquare Coach",
+    "isPublic": true,
+    "tags": ["sicilian", "1.e4", "tactics"],
+    "createdAt": "2026-01-01T00:00:00.000Z",
+    "updatedAt": "2026-01-01T00:00:00.000Z",
+    "chapters": [
+      {
+        "id": "sic-ch1",
+        "studyId": "study-sicilian-dragon",
+        "title": "Yugoslav Attack Setup",
+        "fen": "rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1",
+        "pgn": "1. e4 c5 2. Nf3 d6 3. d4 cxd4 4. Nxd4 Nf6 5. Nc3 g6 6. Be3 Bg7 7. f3 O-O 8. Qd2 Nc6",
+        "notes": "Opposite-side castling race: White pushes h4-h5 while Black targets c3 with ...Rc8 and ...Rxc3.",
+        "order": 0
+      },
+      {
+        "id": "sic-ch2",
+        "studyId": "study-sicilian-dragon",
+        "title": "Najdorf English Attack",
+        "fen": "rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1",
+        "pgn": "1. e4 c5 2. Nf3 d6 3. d4 cxd4 4. Nxd4 Nf6 5. Nc3 a6 6. Be3 e5 7. Nb3 Be6 8. f3",
+        "notes": "Fight for the d5 square and watch for Black's ...d5 break or ...b5-b4 expansion.",
+        "order": 1
+      }
+    ]
+  },
+  {
+    "id": "study-ruy-lopez",
+    "title": "Ruy Lopez: Spanish Foundations",
+    "description": "Strategic mastery of the Spanish Torture and the Marshall Attack.",
+    "ownerId": "sah-seed",
+    "ownerName": "GrandSquare Coach",
+    "isPublic": true,
+    "tags": ["1.e4", "ruy-lopez", "strategy"],
+    "createdAt": "2026-01-01T00:00:00.000Z",
+    "updatedAt": "2026-01-01T00:00:00.000Z",
+    "chapters": [
+      {
+        "id": "ruy-ch1",
+        "studyId": "study-ruy-lopez",
+        "title": "Morphy Defense Main Line",
+        "fen": "rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1",
+        "pgn": "1. e4 e5 2. Nf3 Nc6 3. Bb5 a6 4. Ba4 Nf6 5. O-O Be7 6. Re1 b5 7. Bb3 d6 8. c3 O-O",
+        "notes": "Classic positional battle where White prepares d4 after defending e4 with Re1.",
+        "order": 0
+      },
+      {
+        "id": "ruy-ch2",
+        "studyId": "study-ruy-lopez",
+        "title": "Berlin Defense Endgame",
+        "fen": "rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1",
+        "pgn": "1. e4 e5 2. Nf3 Nc6 3. Bb5 Nf6 4. O-O Nxe4 5. d4 Nd6 6. Bxc6 dxc6 7. dxe5 Nf5 8. Qxd8+ Kxd8",
+        "notes": "Famous Berlin Wall: Black trades queens and compensates damaged structure with bishop pair and active king.",
+        "order": 1
+      }
+    ]
+  },
+  {
+    "id": "study-queens-gambit",
+    "title": "Queen's Gambit Declined",
+    "description": "Rock-solid 1.d4 structures including the Carlsbad minority attack.",
+    "ownerId": "sah-seed",
+    "ownerName": "GrandSquare Coach",
+    "isPublic": true,
+    "tags": ["1.d4", "qgd", "strategy"],
+    "createdAt": "2026-01-01T00:00:00.000Z",
+    "updatedAt": "2026-01-01T00:00:00.000Z",
+    "chapters": [
+      {
+        "id": "qgd-ch1",
+        "studyId": "study-queens-gambit",
+        "title": "Exchange Variation Minority Attack",
+        "fen": "rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1",
+        "pgn": "1. d4 d5 2. c4 e6 3. Nc3 Nf6 4. cxd5 exd5 5. Bg5 c6 6. e3 Be7 7. Bd3 O-O 8. Qc2",
+        "notes": "White launches b4-b5 to create a backward c6 pawn or isolated d5 pawn for Black.",
+        "order": 0
+      },
+      {
+        "id": "qgd-ch2",
+        "studyId": "study-queens-gambit",
+        "title": "Tartakower Variation",
+        "fen": "rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1",
+        "pgn": "1. d4 d5 2. c4 e6 3. Nc3 Nf6 4. Bg5 Be7 5. e3 O-O 6. Nf3 h6 7. Bh4 b6",
+        "notes": "Black fianchettoes the light-squared bishop to solve the classic QGD bad-bishop problem.",
+        "order": 1
+      }
+    ]
+  },
+  {
+    "id": "study-london-system",
+    "title": "London System Blueprint",
+    "description": "Reliable dark-square control with Bf4, e3, Bd3, and Ne5 outposts.",
+    "ownerId": "sah-seed",
+    "ownerName": "GrandSquare Coach",
+    "isPublic": true,
+    "tags": ["1.d4", "london", "solid"],
+    "createdAt": "2026-01-01T00:00:00.000Z",
+    "updatedAt": "2026-01-01T00:00:00.000Z",
+    "chapters": [
+      {
+        "id": "lon-ch1",
+        "studyId": "study-london-system",
+        "title": "Classical Pyramid Setup",
+        "fen": "rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1",
+        "pgn": "1. d4 d5 2. Bf4 Nf6 3. e3 e6 4. Nf3 c5 5. c3 Nc6 6. Nbd2 Bd6 7. Bg3",
+        "notes": "White welcomes ...Bxg3 hxg3 opening the h-file for the rook.",
+        "order": 0
+      },
+      {
+        "id": "lon-ch2",
+        "studyId": "study-london-system",
+        "title": "Jobava London Attack",
+        "fen": "rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1",
+        "pgn": "1. d4 d5 2. Nc3 Nf6 3. Bf4 e6 4. Nb5 Na6 5. e3",
+        "notes": "Aggressive hybrid threatening Nxc7+ or rapid kingside pawn storms with g4-h4.",
+        "order": 1
+      }
+    ]
+  },
+  {
+    "id": "study-french-defense",
+    "title": "French Defense Counterplay",
+    "description": "Attack White's d4-e5 pawn chain with ...c5 and ...f6.",
+    "ownerId": "sah-seed",
+    "ownerName": "GrandSquare Coach",
+    "isPublic": true,
+    "tags": ["1.e4", "french", "counterplay"],
+    "createdAt": "2026-01-01T00:00:00.000Z",
+    "updatedAt": "2026-01-01T00:00:00.000Z",
+    "chapters": [
+      {
+        "id": "fr-ch1",
+        "studyId": "study-french-defense",
+        "title": "Advance Variation Pressure",
+        "fen": "rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1",
+        "pgn": "1. e4 e6 2. d4 d5 3. e5 c5 4. c3 Nc6 5. Nf3 Qb6 6. a3 c4 7. Nbd2 Na5",
+        "notes": "Black immediately piles up on d4 with ...c5, ...Nc6, and ...Qb6.",
+        "order": 0
+      },
+      {
+        "id": "fr-ch2",
+        "studyId": "study-french-defense",
+        "title": "Winawer Poisoned Pawn",
+        "fen": "rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1",
+        "pgn": "1. e4 e6 2. d4 d5 3. Nc3 Bb4 4. e5 c5 5. a3 Bxc3+ 6. bxc3 Ne7 7. Qg4 Qc7",
+        "notes": "Wild imbalance: White grabs g7 for an attack while Black hunts the c3/c2 pawns.",
+        "order": 1
+      }
+    ]
+  },
+  {
+    "id": "study-caro-kann",
+    "title": "Caro-Kann Practical Guide",
+    "description": "Solid light-square harmony with ...Bf5 before ...e6.",
+    "ownerId": "sah-seed",
+    "ownerName": "GrandSquare Coach",
+    "isPublic": true,
+    "tags": ["1.e4", "caro-kann", "solid"],
+    "createdAt": "2026-01-01T00:00:00.000Z",
+    "updatedAt": "2026-01-01T00:00:00.000Z",
+    "chapters": [
+      {
+        "id": "ck-ch1",
+        "studyId": "study-caro-kann",
+        "title": "Classical Variation",
+        "fen": "rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1",
+        "pgn": "1. e4 c6 2. d4 d5 3. Nc3 dxe4 4. Nxe4 Bf5 5. Ng3 Bg6 6. h4 h6 7. Nf3 Nd7",
+        "notes": "Develop the bishop outside the pawn chain early and prepare ...e6, ...Ngf6, ...Bd6.",
+        "order": 0
+      },
+      {
+        "id": "ck-ch2",
+        "studyId": "study-caro-kann",
+        "title": "Advance Short Variation",
+        "fen": "rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1",
+        "pgn": "1. e4 c6 2. d4 d5 3. e5 Bf5 4. Nf3 e6 5. Be2 c5 6. Be3 Qb6 7. Nc3",
+        "notes": "Watch out for Nc3-b5 ideas and fight for central dark squares.",
+        "order": 1
+      }
+    ]
+  },
+  {
+    "id": "study-kings-indian",
+    "title": "King's Indian Defense Attacks",
+    "description": "Dynamic kingside storms with ...e5, ...f5, and ...f4.",
+    "ownerId": "sah-seed",
+    "ownerName": "GrandSquare Coach",
+    "isPublic": true,
+    "tags": ["1.d4", "kid", "attack"],
+    "createdAt": "2026-01-01T00:00:00.000Z",
+    "updatedAt": "2026-01-01T00:00:00.000Z",
+    "chapters": [
+      {
+        "id": "kid-ch1",
+        "studyId": "study-kings-indian",
+        "title": "Mar del Plata Main Line",
+        "fen": "rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1",
+        "pgn": "1. d4 Nf6 2. c4 g6 3. Nc3 Bg7 4. e4 d6 5. Nf3 O-O 6. Be2 e5 7. O-O Nc6 8. d5 Ne7",
+        "notes": "White raids on the queenside with c5 while Black launches ...Nh5, ...f5, ...f4, ...g5.",
+        "order": 0
+      },
+      {
+        "id": "kid-ch2",
+        "studyId": "study-kings-indian",
+        "title": "Saemisch Setup",
+        "fen": "rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1",
+        "pgn": "1. d4 Nf6 2. c4 g6 3. Nc3 Bg7 4. e4 d6 5. f3 O-O 6. Be3 e5 7. d5",
+        "notes": "White keeps the center locked and prepares Qd2, O-O-O, and g4-h4.",
+        "order": 1
+      }
+    ]
+  },
+  {
+    "id": "study-english-opening",
+    "title": "English Opening Hypermodern",
+    "description": "Flexible flank control over d5 with c4 and g3 fianchetto.",
+    "ownerId": "sah-seed",
+    "ownerName": "GrandSquare Coach",
+    "isPublic": true,
+    "tags": ["flank", "english", "strategy"],
+    "createdAt": "2026-01-01T00:00:00.000Z",
+    "updatedAt": "2026-01-01T00:00:00.000Z",
+    "chapters": [
+      {
+        "id": "eng-ch1",
+        "studyId": "study-english-opening",
+        "title": "Reversed Sicilian Botvinnik",
+        "fen": "rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1",
+        "pgn": "1. c4 e5 2. Nc3 Nc6 3. g3 g6 4. Bg2 Bg7 5. d3 d6 6. e4",
+        "notes": "Botvinnik triangle clamps down on d5 and prepares either f4 or queenside b4 expansion.",
+        "order": 0
+      },
+      {
+        "id": "eng-ch2",
+        "studyId": "study-english-opening",
+        "title": "Symmetrical Fianchetto",
+        "fen": "rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1",
+        "pgn": "1. c4 c5 2. Nc3 Nc6 3. g3 g6 4. Bg2 Bg7 5. Nf3 Nf6 6. O-O O-O 7. d4",
+        "notes": "Dynamic central break that often transposes to favorable Benoni structures.",
+        "order": 1
+      }
+    ]
+  },
+  {
+    "id": "study-scandinavian-tactics",
+    "title": "Scandinavian & Gambits Lab",
+    "description": "Fast development and tactical traps in open games.",
+    "ownerId": "sah-seed",
+    "ownerName": "GrandSquare Coach",
+    "isPublic": true,
+    "tags": ["1.e4", "gambits", "tactics"],
+    "createdAt": "2026-01-01T00:00:00.000Z",
+    "updatedAt": "2026-01-01T00:00:00.000Z",
+    "chapters": [
+      {
+        "id": "sc-ch1",
+        "studyId": "study-scandinavian-tactics",
+        "title": "Qa5 Classical Scandinavian",
+        "fen": "rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1",
+        "pgn": "1. e4 d5 2. exd5 Qxd5 3. Nc3 Qa5 4. d4 Nf6 5. Nf3 c6 6. Bc4 Bf5",
+        "notes": "A Caro-Kann-like pawn structure with rapid piece activity after ...c6 and ...Bf5.",
+        "order": 0
+      },
+      {
+        "id": "sc-ch2",
+        "studyId": "study-scandinavian-tactics",
+        "title": "King's Gambit Accepted",
+        "fen": "rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1",
+        "pgn": "1. e4 e5 2. f4 exf4 3. Nf3 g5 4. Bc4 Bg7 5. O-O d6 6. d4",
+        "notes": "Open the f-file early and punish slow development.",
+        "order": 1
+      }
+    ]
+  }
+]
