@@ -148,7 +148,7 @@ export const SettingsPage: React.FC = () => {
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
                 {([
                   { id: 'staunton' as PieceSetId, label: 'Classic Wood Staunton', desc: 'Boxwood & Walnut tournament set' },
-                  { id: 'ivory-ebony' as PieceSetId, label: 'Carved Ivory & Stained Ebony', desc: 'Antique ivory & brass-trimmed ebony' },
+                  { id: 'dubrovnik' as PieceSetId, label: 'Dubrovnik', desc: 'Carved ivory & ebony with contrasting tops' },
                 ]).map((ps) => {
                   const active = settings.pieceSet === ps.id;
                   return (

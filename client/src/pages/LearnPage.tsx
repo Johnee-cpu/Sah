@@ -727,7 +727,7 @@ export const LearnPage: React.FC = () => {
       {/* OPENING TRAINER (FROM MOVE 1) */}
       {sub === 'trainer' && (
         <div className="grid grid-cols-1 lg:grid-cols-12 gap-5 items-start">
-          <div className="lg:col-span-7 lg:sticky lg:top-0 max-w-[min(620px,calc(100vh-220px))] mx-auto w-full space-y-2.5">
+          <div className="lg:col-span-7 lg:sticky lg:top-0 max-w-[min(720px,calc(100vh-175px))] mx-auto w-full space-y-2.5">
             <ChessBoard
               fen={trainerChess.fen()}
               orientation={trainerSide}
@@ -958,7 +958,7 @@ export const LearnPage: React.FC = () => {
       {/* LESSONS */}
       {sub === 'lessons' && (
         <div className="grid grid-cols-1 lg:grid-cols-12 gap-5 items-start">
-          <div className="lg:col-span-6 lg:sticky lg:top-0 max-w-[min(600px,calc(100vh-220px))] mx-auto w-full">
+          <div className="lg:col-span-6 lg:sticky lg:top-0 max-w-[min(700px,calc(100vh-175px))] mx-auto w-full">
             <ChessBoard
               fen={lessonChess.fen()}
               onMove={handleLessonMove}
@@ -1372,7 +1372,7 @@ export const LearnPage: React.FC = () => {
       {/* OPENING EXPLORER */}
       {sub === 'explorer' && (
         <div className="grid grid-cols-1 lg:grid-cols-12 gap-5 items-start">
-          <div className="lg:col-span-6 lg:sticky lg:top-0 max-w-[min(520px,calc(100vh-220px))] mx-auto w-full space-y-2.5">
+          <div className="lg:col-span-6 lg:sticky lg:top-0 max-w-[min(660px,calc(100vh-175px))] mx-auto w-full space-y-2.5">
             <ChessBoard
               fen={expChess.fen()}
               onMove={(mv) => {
@@ -1587,7 +1587,7 @@ export const LearnPage: React.FC = () => {
       {/* COORDINATES TRAINER */}
       {sub === 'coords' && (
         <div className="grid grid-cols-1 lg:grid-cols-12 gap-5 items-start">
-          <div className="lg:col-span-6 lg:sticky lg:top-0 max-w-[min(500px,calc(100vh-220px))] mx-auto w-full relative">
+          <div className="lg:col-span-6 lg:sticky lg:top-0 max-w-[min(640px,calc(100vh-175px))] mx-auto w-full relative">
             <ChessBoard
               fen={STANDARD_FEN}
               orientation={coordOrient}

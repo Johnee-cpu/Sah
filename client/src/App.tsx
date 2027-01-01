@@ -1,5 +1,7 @@
 import React, { useEffect, useState } from 'react';
 import {
+  ChevronLeft,
+  ChevronRight,
   Clipboard,
   EyeOff,
   GraduationCap,
@@ -59,6 +61,25 @@ const AppShell: React.FC = () => {
   } = useApp();
 
   const [sfStatus, setSfStatus] = useState<EngineStatus>(stockfishClient.getStatus());
+  const [sidebarCollapsed, setSidebarCollapsed] = useState<boolean>(() => {
+    try {
+      return localStorage.getItem('sah_sidebar_collapsed') === '1';
+    } catch {
+      return false;
+    }
+  });
+
+  const toggleSidebar = () => {
+    setSidebarCollapsed((prev) => {
+      const next = !prev;
+      try {
+        localStorage.setItem('sah_sidebar_collapsed', next ? '1' : '0');
+      } catch {
+        // ignore
+      }
+      return next;
+    });
+  };
 
   useEffect(() => {
     stockfishClient.setHashMb(settings.engineHashMb || 32);
@@ -115,47 +136,72 @@ const AppShell: React.FC = () => {
     <div className={`min-h-screen md:h-screen md:overflow-hidden flex sah-wood-bg ${settings.zenMode ? 'zen-active' : ''}`}>
       {showSplash && <SplashScreen onDone={dismissSplash} />}
 
-      {/* Desktop Sidebar */}
-      <aside className="hidden md:flex flex-col w-60 shrink-0 sah-velvet-menu border-r-[1.5px] border-[var(--brass)] p-4 justify-between zen-hide sticky top-0 h-screen text-[var(--text-on-wood)]">
-        <div className="space-y-5">
-          <button onClick={() => setActiveTab('play')} className="flex items-center gap-2.5 px-1 cursor-pointer text-left">
-            <div className="w-10 h-10 rounded-[4px] bg-[var(--parchment)] text-[var(--ink)] border-[1.5px] border-[var(--brass-bright)] flex items-center justify-center font-bold text-2xl shadow-md">
-              ♞
-            </div>
-            <div className="leading-tight">
-              <div className="font-display text-sm tracking-[0.08em] leading-tight text-[var(--text-on-wood)]">GRANDSQUARE</div>
-              <div className="font-display text-[9px] tracking-[0.18em] text-[var(--brass-bright)]">CHESS</div>
-              <div className="mt-0.5 inline-flex items-center gap-1 px-1.5 py-0.5 rounded-[3px] bg-[var(--forest)] border border-[var(--brass-bright)] text-[9px] font-display text-[#F5EBD6]">
-                <span className={`w-1.5 h-1.5 rounded-full ${sfStatus === 'ready' ? 'bg-[var(--brass-bright)]' : 'bg-amber-300'}`} />
-                {sfStatus === 'ready' ? 'SF19' : 'OFFLINE'}
+      {/* Desktop Sidebar (retractable icon rail with hover tooltips) */}
+      <aside
+        className={`hidden md:flex flex-col shrink-0 sah-velvet-menu border-r-[1.5px] border-[var(--brass)] justify-between zen-hide sticky top-0 h-screen text-[var(--text-on-wood)] transition-all duration-200 relative z-30 ${
+          sidebarCollapsed ? 'w-16 p-2 items-center' : 'w-56 p-3.5'
+        }`}
+      >
+        {/* Expand / Collapse Toggle */}
+        <button
+          type="button"
+          onClick={toggleSidebar}
+          aria-label={sidebarCollapsed ? 'Expand sidebar' : 'Collapse sidebar'}
+          title={sidebarCollapsed ? 'Expand sidebar' : 'Collapse sidebar'}
+          className="absolute -right-3 top-5 w-6 h-6 rounded-[4px] bg-[var(--parchment)] text-[var(--ink)] border-[1.5px] border-[var(--brass-bright)] shadow-md flex items-center justify-center cursor-pointer hover:bg-[var(--parchment-alt)] transition z-40"
+        >
+          {sidebarCollapsed ? <ChevronRight size={13} /> : <ChevronLeft size={13} />}
+        </button>
+
+        <div className={`space-y-4 w-full ${sidebarCollapsed ? 'flex flex-col items-center' : ''}`}>
+          <button
+            onClick={() => setActiveTab('play')}
+            title="GrandSquare Chess"
+            className={`flex items-center cursor-pointer text-left ${sidebarCollapsed ? 'justify-center p-0.5' : 'gap-2.5 px-1'}`}
+          >
+            <img
+              src="/assets/grandsquare-medallion.png"
+              alt="GrandSquare Chess"
+              className={`${sidebarCollapsed ? 'w-10 h-10' : 'w-11 h-11'} object-contain drop-shadow-[0_3px_6px_rgba(0,0,0,0.55)] shrink-0`}
+            />
+            {!sidebarCollapsed && (
+              <div className="leading-tight">
+                <div className="font-display text-sm tracking-[0.08em] leading-tight text-[var(--text-on-wood)]">GRANDSQUARE</div>
+                <div className="font-display text-[9px] tracking-[0.18em] text-[var(--brass-bright)]">CHESS</div>
+                <div className="mt-0.5 inline-flex items-center gap-1 px-1.5 py-0.5 rounded-[3px] bg-[var(--forest)] border border-[var(--brass-bright)] text-[9px] font-display text-[#F5EBD6]">
+                  <span className={`w-1.5 h-1.5 rounded-full ${sfStatus === 'ready' ? 'bg-[var(--brass-bright)]' : 'bg-amber-300'}`} />
+                  {sfStatus === 'ready' ? 'SF19' : 'OFFLINE'}
+                </div>
               </div>
-            </div>
+            )}
           </button>
 
           {/* Quick Wood Theme Swatches */}
-          <div className="flex items-center justify-between gap-1 px-1 py-1.5 border-y border-[var(--brass)]/35">
-            <span className="font-display text-[10px] text-[var(--text-muted-wood)]">Wood</span>
-            <div className="flex items-center gap-1.5">
-              {WOOD_QUICK_SWATCHES.map((w) => {
-                const active = settings.woodTheme === w.id && settings.theme !== 'high-contrast';
-                return (
-                  <button
-                    key={w.id}
-                    type="button"
-                    title={w.label}
-                    aria-label={w.label}
-                    onClick={() => updateSettings({ woodTheme: w.id, theme: 'dark', boardPalette: 'wood' })}
-                    className={`w-5 h-5 rounded-full border-[1.5px] cursor-pointer transition ${
-                      active ? 'border-[var(--brass-bright)] scale-110 ring-1 ring-[var(--brass-bright)]' : 'border-[var(--brass)]/60 opacity-80 hover:opacity-100'
-                    }`}
-                    style={{ background: `linear-gradient(135deg, ${w.deep} 50%, ${w.dark} 50%)` }}
-                  />
-                );
-              })}
+          {!sidebarCollapsed && (
+            <div className="flex items-center justify-between gap-1 px-1 py-1.5 border-y border-[var(--brass)]/35">
+              <span className="font-display text-[10px] text-[var(--text-muted-wood)]">Wood</span>
+              <div className="flex items-center gap-1.5">
+                {WOOD_QUICK_SWATCHES.map((w) => {
+                  const active = settings.woodTheme === w.id && settings.theme !== 'high-contrast';
+                  return (
+                    <button
+                      key={w.id}
+                      type="button"
+                      title={w.label}
+                      aria-label={w.label}
+                      onClick={() => updateSettings({ woodTheme: w.id, theme: 'dark', boardPalette: 'wood' })}
+                      className={`w-5 h-5 rounded-full border-[1.5px] cursor-pointer transition ${
+                        active ? 'border-[var(--brass-bright)] scale-110 ring-1 ring-[var(--brass-bright)]' : 'border-[var(--brass)]/60 opacity-80 hover:opacity-100'
+                      }`}
+                      style={{ background: `linear-gradient(135deg, ${w.deep} 50%, ${w.dark} 50%)` }}
+                    />
+                  );
+                })}
+              </div>
             </div>
-          </div>
+          )}
 
-          <nav className="space-y-1.5" aria-label="Main navigation">
+          <nav className={`space-y-1.5 w-full ${sidebarCollapsed ? 'flex flex-col items-center' : ''}`} aria-label="Main navigation">
             {primaryNav.map((item) => {
               const Icon = item.icon;
               const active = activeTab === item.id;
@@ -163,18 +209,26 @@ const AppShell: React.FC = () => {
                 <button
                   key={item.id}
                   onClick={() => setActiveTab(item.id)}
-                  className={`w-full flex items-center gap-3 px-3 py-2.5 rounded-[4px] font-display text-xs transition cursor-pointer border-[1.5px] ${
+                  aria-label={item.label}
+                  className={`group relative flex items-center rounded-[4px] font-display text-xs transition cursor-pointer border-[1.5px] ${
+                    sidebarCollapsed ? 'w-10 h-10 justify-center p-0' : 'w-full gap-3 px-3 py-2.5'
+                  } ${
                     active
                       ? 'bg-[var(--forest)] text-[#F5EBD6] border-[var(--brass-bright)] shadow-sm'
                       : 'bg-transparent border-transparent text-[var(--text-muted-wood)] hover:text-[var(--text-on-wood)] hover:border-[var(--brass)]/40'
                   }`}
                 >
-                  <Icon size={16} />
-                  {item.label}
+                  <Icon size={17} className="shrink-0" />
+                  {!sidebarCollapsed && <span>{item.label}</span>}
+                  {sidebarCollapsed && (
+                    <span className="pointer-events-none opacity-0 group-hover:opacity-100 transition-opacity duration-150 absolute left-full ml-3 px-2.5 py-1 rounded-[4px] bg-[var(--parchment)] text-[var(--ink)] border-[1.5px] border-[var(--brass)] shadow-lg font-display text-[11px] font-bold whitespace-nowrap z-50">
+                      {item.label}
+                    </span>
+                  )}
                 </button>
               );
             })}
-            <div className="my-2.5 border-t border-[var(--brass)]/35" />
+            <div className="my-2 border-t border-[var(--brass)]/35 w-full" />
             {secondaryNav.map((item) => {
               const Icon = item.icon;
               const active = activeTab === item.id;
@@ -182,51 +236,94 @@ const AppShell: React.FC = () => {
                 <button
                   key={item.id}
                   onClick={() => setActiveTab(item.id)}
-                  className={`w-full flex items-center gap-3 px-3 py-2.5 rounded-[4px] font-display text-xs transition cursor-pointer border-[1.5px] ${
+                  aria-label={item.label}
+                  className={`group relative flex items-center rounded-[4px] font-display text-xs transition cursor-pointer border-[1.5px] ${
+                    sidebarCollapsed ? 'w-10 h-10 justify-center p-0' : 'w-full gap-3 px-3 py-2.5'
+                  } ${
                     active
                       ? 'bg-[var(--forest)] text-[#F5EBD6] border-[var(--brass-bright)] shadow-sm'
                       : 'bg-transparent border-transparent text-[var(--text-muted-wood)] hover:text-[var(--text-on-wood)] hover:border-[var(--brass)]/40'
                   }`}
                 >
-                  <Icon size={16} />
-                  {item.label}
+                  <Icon size={17} className="shrink-0" />
+                  {!sidebarCollapsed && <span>{item.label}</span>}
+                  {sidebarCollapsed && (
+                    <span className="pointer-events-none opacity-0 group-hover:opacity-100 transition-opacity duration-150 absolute left-full ml-3 px-2.5 py-1 rounded-[4px] bg-[var(--parchment)] text-[var(--ink)] border-[1.5px] border-[var(--brass)] shadow-lg font-display text-[11px] font-bold whitespace-nowrap z-50">
+                      {item.label}
+                    </span>
+                  )}
                 </button>
               );
             })}
             <button
               type="button"
               onClick={() => setBufferOpen(true)}
-              className="w-full flex items-center gap-3 px-3 py-2.5 rounded-[4px] font-display text-xs transition cursor-pointer border-[1.5px] bg-transparent border-transparent text-[var(--text-muted-wood)] hover:text-[var(--text-on-wood)] hover:border-[var(--brass)]/40"
+              aria-label="PGN / FEN Buffer"
+              className={`group relative flex items-center rounded-[4px] font-display text-xs transition cursor-pointer border-[1.5px] bg-transparent border-transparent text-[var(--text-muted-wood)] hover:text-[var(--text-on-wood)] hover:border-[var(--brass)]/40 ${
+                sidebarCollapsed ? 'w-10 h-10 justify-center p-0' : 'w-full gap-3 px-3 py-2.5'
+              }`}
             >
-              <Clipboard size={16} />
-              PGN / FEN Buffer
+              <Clipboard size={17} className="shrink-0" />
+              {!sidebarCollapsed && <span>PGN / FEN Buffer</span>}
+              {sidebarCollapsed && (
+                <span className="pointer-events-none opacity-0 group-hover:opacity-100 transition-opacity duration-150 absolute left-full ml-3 px-2.5 py-1 rounded-[4px] bg-[var(--parchment)] text-[var(--ink)] border-[1.5px] border-[var(--brass)] shadow-lg font-display text-[11px] font-bold whitespace-nowrap z-50">
+                  PGN / FEN Buffer
+                </span>
+              )}
             </button>
           </nav>
         </div>
 
         {/* User Footer */}
-        <div className="space-y-2 pt-3 border-t border-[var(--brass)]/35">
+        <div className={`space-y-2 pt-3 border-t border-[var(--brass)]/35 w-full ${sidebarCollapsed ? 'flex flex-col items-center' : ''}`}>
           {user ? (
-            <div className="sah-card p-2.5 space-y-2">
-              <div className="flex items-center gap-2.5">
-                <div
-                  className="w-8 h-8 rounded-[4px] border border-[var(--brass)] flex items-center justify-center text-xs font-bold text-[#F5EBD6] shrink-0"
-                  style={{ backgroundColor: user.avatarColor }}
-                >
-                  {user.username.slice(0, 2).toUpperCase()}
-                </div>
-                <div className="min-w-0 flex-1">
-                  <div className="text-xs font-bold truncate text-[var(--ink)]">{user.displayName}</div>
-                  <TierBadge tier={effectiveTier} onClick={() => setActiveTab('settings')} />
-                </div>
-              </div>
+            sidebarCollapsed ? (
               <button
+                type="button"
                 onClick={logout}
-                className="w-full py-1.5 rounded-[4px] text-[11px] font-display text-[var(--ink-muted)] hover:text-[var(--danger)] flex items-center justify-center gap-1 cursor-pointer"
+                aria-label={t.common.signOut}
+                className="group relative w-9 h-9 rounded-[4px] border border-[var(--brass)] flex items-center justify-center text-xs font-bold text-[#F5EBD6] cursor-pointer"
+                style={{ backgroundColor: user.avatarColor }}
               >
-                <LogOut size={12} /> {t.common.signOut}
+                {user.username.slice(0, 2).toUpperCase()}
+                <span className="pointer-events-none opacity-0 group-hover:opacity-100 transition-opacity duration-150 absolute left-full ml-3 px-2.5 py-1 rounded-[4px] bg-[var(--parchment)] text-[var(--ink)] border-[1.5px] border-[var(--brass)] shadow-lg font-display text-[11px] font-bold whitespace-nowrap z-50">
+                  {user.displayName} ({t.common.signOut})
+                </span>
               </button>
-            </div>
+            ) : (
+              <div className="sah-card p-2.5 space-y-2">
+                <div className="flex items-center gap-2.5">
+                  <div
+                    className="w-8 h-8 rounded-[4px] border border-[var(--brass)] flex items-center justify-center text-xs font-bold text-[#F5EBD6] shrink-0"
+                    style={{ backgroundColor: user.avatarColor }}
+                  >
+                    {user.username.slice(0, 2).toUpperCase()}
+                  </div>
+                  <div className="min-w-0 flex-1">
+                    <div className="text-xs font-bold truncate text-[var(--ink)]">{user.displayName}</div>
+                    <TierBadge tier={effectiveTier} onClick={() => setActiveTab('settings')} />
+                  </div>
+                </div>
+                <button
+                  onClick={logout}
+                  className="w-full py-1.5 rounded-[4px] text-[11px] font-display text-[var(--ink-muted)] hover:text-[var(--danger)] flex items-center justify-center gap-1 cursor-pointer"
+                >
+                  <LogOut size={12} /> {t.common.signOut}
+                </button>
+              </div>
+            )
+          ) : sidebarCollapsed ? (
+            <button
+              type="button"
+              onClick={() => setShowAuthModal(true)}
+              aria-label={t.common.signInGoogle}
+              className="group relative sah-btn-active w-10 h-10 flex items-center justify-center text-[10px]"
+            >
+              <Users size={16} />
+              <span className="pointer-events-none opacity-0 group-hover:opacity-100 transition-opacity duration-150 absolute left-full ml-3 px-2.5 py-1 rounded-[4px] bg-[var(--parchment)] text-[var(--ink)] border-[1.5px] border-[var(--brass)] shadow-lg font-display text-[11px] font-bold whitespace-nowrap z-50">
+                {t.common.signInGoogle}
+              </span>
+            </button>
           ) : (
             <div className="space-y-2">
               <button onClick={() => setShowAuthModal(true)} className="sah-btn-active w-full py-2.5 text-xs">
@@ -246,9 +343,11 @@ const AppShell: React.FC = () => {
         {/* Top Header Bar (Mobile) */}
         <header className="md:hidden sticky top-0 z-30 bg-[var(--wood-deep)] border-b-[1.5px] border-[var(--brass)] px-3.5 py-2 flex items-center justify-between zen-hide">
           <button onClick={() => setActiveTab('play')} className="flex items-center gap-2 cursor-pointer">
-            <div className="w-8 h-8 rounded-[4px] bg-[var(--parchment)] text-[var(--ink)] border-[1.5px] border-[var(--brass-bright)] flex items-center justify-center font-bold text-lg">
-              ♞
-            </div>
+            <img
+              src="/assets/grandsquare-medallion.png"
+              alt="GrandSquare Chess"
+              className="w-9 h-9 object-contain drop-shadow-[0_2px_4px_rgba(0,0,0,0.55)] shrink-0"
+            />
             <span className="font-display text-sm tracking-[0.1em] text-[var(--text-on-wood)]">GRANDSQUARE</span>
             <span className="px-1.5 py-0.5 rounded-[3px] text-[10px] font-display bg-[var(--forest)] text-[#F5EBD6] border border-[var(--brass-bright)]">
               SF19

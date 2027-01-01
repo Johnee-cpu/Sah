@@ -1288,7 +1288,7 @@ export const PlayPage: React.FC = () => {
         {/* Sticky Board Column — no conditional banners above the board so it NEVER jumps vertically! */}
         <div className="lg:col-span-8 xl:col-span-8 lg:sticky lg:top-0 space-y-2.5">
           {/* Opponent Bar + Captured Pieces & Material Advantage */}
-          <div className="flex items-center justify-between gap-2 px-1 max-w-[min(660px,calc(100vh-205px))] mx-auto w-full min-h-[36px]">
+          <div className="flex items-center justify-between gap-2 px-1 max-w-[min(820px,calc(100vh-140px))] mx-auto w-full min-h-[36px]">
             <div className="flex items-center gap-2 min-w-0 flex-wrap">
               <span className="font-display font-bold text-sm tracking-wide text-[var(--text-on-wood)] truncate">{topLabel}</span>
               {topCaptured && (
@@ -1314,7 +1314,7 @@ export const PlayPage: React.FC = () => {
             />
           </div>
 
-          <div className="max-w-[min(660px,calc(100vh-205px))] mx-auto w-full">
+          <div className="max-w-[min(820px,calc(100vh-140px))] mx-auto w-full">
             <ChessBoard
               fen={chess.fen()}
               orientation={orientation}
@@ -1337,7 +1337,7 @@ export const PlayPage: React.FC = () => {
           </div>
 
           {/* Bottom Player Bar + Captured Pieces & Material Advantage */}
-          <div className="flex items-center justify-between gap-2 px-1 max-w-[min(660px,calc(100vh-205px))] mx-auto w-full min-h-[36px]">
+          <div className="flex items-center justify-between gap-2 px-1 max-w-[min(820px,calc(100vh-140px))] mx-auto w-full min-h-[36px]">
             <div className="flex items-center gap-2 min-w-0 flex-wrap">
               <span className="font-display font-bold text-sm tracking-wide text-[var(--text-on-wood)] truncate">{bottomLabel}</span>
               {bottomCaptured && (
@@ -1364,7 +1364,7 @@ export const PlayPage: React.FC = () => {
 
           {/* Accessible Always-On Voice Control + Board Reader + Typed Move Bar */}
           {!gameOver && (settings.voiceControlEnabled || settings.spokenMovesEnabled || settings.theme === 'high-contrast') && (
-            <div className="max-w-[min(660px,calc(100vh-205px))] mx-auto w-full sah-card p-3 space-y-2 text-xs">
+            <div className="max-w-[min(820px,calc(100vh-140px))] mx-auto w-full sah-card p-3 space-y-2 text-xs">
               <div className="flex flex-wrap items-center gap-2">
                 <button
                   type="button"

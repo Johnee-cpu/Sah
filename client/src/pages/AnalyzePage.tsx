@@ -453,7 +453,7 @@ export const AnalyzePage: React.FC = () => {
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-5 items-start">
         {/* Sticky, Fixed-Size Board + Eval Bar Column (never jumps when stepping moves!) */}
         <div className="lg:col-span-7 lg:sticky lg:top-0 space-y-3">
-          <div className="flex items-stretch gap-2.5 max-w-[min(600px,calc(100vh-225px))] mx-auto w-full">
+          <div className="flex items-stretch gap-2.5 max-w-[min(760px,calc(100vh-165px))] mx-auto w-full">
             <EvalBar evalCp={liveEval?.evalCp ?? 0} orientation={orientation} wdl={liveEval?.wdl} />
             <div className="flex-1 min-w-0">
               <ChessBoard
@@ -471,7 +471,7 @@ export const AnalyzePage: React.FC = () => {
           </div>
 
           {/* Playback Controls + Auto-Play Replay */}
-          <div className="max-w-[min(600px,calc(100vh-225px))] mx-auto flex flex-wrap items-center justify-between gap-2 text-xs">
+          <div className="max-w-[min(760px,calc(100vh-165px))] mx-auto flex flex-wrap items-center justify-between gap-2 text-xs">
             <div className="flex items-center gap-1">
               <button type="button" onClick={() => { setAutoPlay(false); setPly(0); }} className="sah-btn-ghost p-2" title={t.analyze.startPos} aria-label={t.analyze.startPos}><SkipBack size={14} /></button>
               <button type="button" onClick={() => { setAutoPlay(false); setPly((p) => Math.max(0, p - 1)); }} className="sah-btn-ghost p-2" title={t.analyze.prevMove} aria-label={t.analyze.prevMove}><ChevronLeft size={16} /></button>

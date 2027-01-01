@@ -8,16 +8,16 @@ interface PieceProps {
   className?: string;
 }
 
-const BLENDER_3D_SETS = new Set<PieceSetId>(['staunton', 'ivory-ebony', 'merida', 'modern', 'classic']);
+const BLENDER_3D_SETS = new Set<PieceSetId>(['staunton', 'dubrovnik', 'merida', 'modern', 'classic']);
 
 const UNICODE_SOLID: Record<string, string> = {
   k: '♚', q: '♛', r: '♜', b: '♝', n: '♞', p: '♟',
 };
 
 /**
- * 3D Blender-rendered volumetric & glossy chess piece renderer:
+ * 3D volumetric & carved ivory/ebony chess piece renderer:
  * - staunton: Boxwood & Walnut tournament 3D Staunton set (Blender Cycles)
- * - ivory-ebony: Polished Antique Ivory & Stained Ebony 3D set (Blender Cycles)
+ * - dubrovnik: Carved Antique Ivory & Charcoal-Ebony Dubrovnik set with contrasting tops
  * - merida: High-contrast Tournament Ivory & Obsidian 3D set (Blender Cycles)
  * - modern: Brushed Champagne & Graphite metallic 3D set (Blender Cycles)
  * - classic: Warm Alabaster & Rosewood lacquered 3D set (Blender Cycles)

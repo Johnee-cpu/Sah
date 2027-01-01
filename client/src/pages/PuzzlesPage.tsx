@@ -508,7 +508,7 @@ export const PuzzlesPage: React.FC = () => {
 
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-5 items-start">
         {/* Sticky non-jumping board column */}
-        <div className="lg:col-span-7 lg:sticky lg:top-0 max-w-[min(580px,calc(100vh-205px))] mx-auto w-full space-y-2.5">
+        <div className="lg:col-span-7 lg:sticky lg:top-0 max-w-[min(740px,calc(100vh-165px))] mx-auto w-full space-y-2.5">
           <ChessBoard
             fen={chess.fen()}
             orientation={orientation}
