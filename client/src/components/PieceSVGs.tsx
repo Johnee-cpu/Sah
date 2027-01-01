@@ -15,12 +15,12 @@ const UNICODE_SOLID: Record<string, string> = {
 };
 
 /**
- * 3D volumetric & carved ivory/ebony chess piece renderer:
- * - staunton: Boxwood & Walnut tournament 3D Staunton set (Blender Cycles)
- * - dubrovnik: Carved Antique Ivory & Charcoal-Ebony Dubrovnik set with contrasting tops
- * - merida: High-contrast Tournament Ivory & Obsidian 3D set (Blender Cycles)
- * - modern: Brushed Champagne & Graphite metallic 3D set (Blender Cycles)
- * - classic: Warm Alabaster & Rosewood lacquered 3D set (Blender Cycles)
+ * Carved antique ivory & stained ebony chess piece renderer (contrasting tops on K/Q/B):
+ * - staunton: Classic 1849 tournament Staunton in carved ivory & stained ebony
+ * - dubrovnik: Wide squat filigree Dubrovnik in carved ivory & charcoal-ebony
+ * - merida: Bold graphic tournament Merida in carved ivory & stained ebony
+ * - modern: Faceted Bauhaus geometric Modern in carved ivory & stained ebony
+ * - classic: Ornate Regency Victorian Classic in carved ivory & stained ebony
  * - minimal: 3D beveled turned discs with specular rim & engraved emblem
  */
 export const ChessPiece: React.FC<PieceProps> = ({ color, type, set = 'staunton', className = 'w-full h-full' }) => {
