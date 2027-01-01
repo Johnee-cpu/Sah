@@ -116,7 +116,7 @@ interface AppContextValue {
   replaySplash: () => void;
 }
 
-export type TabId = 'play' | 'puzzles' | 'learn' | 'analyze' | 'watch' | 'community' | 'settings';
+export type TabId = 'play' | 'puzzles' | 'learn' | 'openings' | 'analyze' | 'board-editor' | 'watch' | 'community' | 'settings';
 
 const AppContext = createContext<AppContextValue | null>(null);
 

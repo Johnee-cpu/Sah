@@ -142,14 +142,76 @@ const LICHESS_OPENINGS: OpeningEntry[] = (() => {
   return Array.from(map.values());
 })();
 
+function buildOpeningExplanation(entry: OpeningEntry): {
+  summary: string;
+  whitePlan: string;
+  blackPlan: string;
+  character: string;
+  parentRef?: string;
+} {
+  const familyKey = entry.name.split(':')[0].trim().toLowerCase();
+  const parentMatch = BUNDLED_OPENINGS.find(
+    (b) =>
+      b.eco === entry.eco ||
+      b.name.toLowerCase() === entry.name.toLowerCase() ||
+      b.name.toLowerCase() === familyKey
+  );
+
+  const lower = entry.name.toLowerCase();
+  const moves = entry.moves;
+  const isGambit = lower.includes('gambit');
+  const isFianchetto = moves.includes('g3') || moves.includes('g6') || moves.includes('b3') || moves.includes('b6');
+  const hasOppositeCastle = moves.includes('O-O-O') || lower.includes('yugoslav') || lower.includes('english attack');
+  const firstMove = moves[0] || '';
+
+  const character = isGambit
+    ? 'Sharp tactical gambit — prioritizes initiative and rapid piece activity over material.'
+    : hasOppositeCastle
+      ? 'Opposite-side castling battle — speed of attack and pawn storms are decisive.'
+      : isFianchetto
+        ? 'Hypermodern / fianchetto structure — contests the center from the long diagonal.'
+        : firstMove === 'e4'
+          ? 'Open / semi-open game — rapid development, central tension, and tactical motifs.'
+          : firstMove === 'd4'
+            ? 'Closed / positional game — long-term pawn structure, space, and minority/central breaks.'
+            : 'Flank / flexible opening — transposes easily and fights for the center indirectly.';
+
+  const summary =
+    entry.description && !entry.description.startsWith('ECO ')
+      ? entry.description
+      : parentMatch?.description
+        ? `${parentMatch.description} (Variation: ${entry.name}, ECO ${entry.eco})`
+        : `${entry.name} (${entry.eco}) is part of the ${entry.family} repertoire. ${character}`;
+
+  const whitePlan = isGambit
+    ? 'Accelerate development, open lines toward the enemy king, and punish slow replies.'
+    : firstMove === 'e4'
+      ? 'Fight for central control on d4/e5, castle swiftly, and activate rooks on open files.'
+      : 'Maintain central space, coordinate minor pieces behind pawns, and time a central pawn break.';
+
+  const blackPlan = isGambit
+    ? 'Either consolidate the extra material carefully or return it at the right moment for a clean equalizer.'
+    : lower.includes('sicilian')
+      ? 'Counterattack on the c-file and queenside while keeping the ...d5 or ...e5 break ready.'
+      : 'Complete development smoothly, challenge White’s center with timely pawn breaks, and secure the king.';
+
+  return {
+    summary,
+    whitePlan,
+    blackPlan,
+    character,
+    parentRef: parentMatch && parentMatch.name !== entry.name ? parentMatch.name : undefined,
+  };
+}
+
 const TRAINABLE_OPENINGS: OpeningEntry[] = LICHESS_OPENINGS;
 const OPENING_FAMILIES: Array<'All' | OpeningFamily> = ['All', 'Sicilian', '1.e4', '1.d4', 'Gambits', 'Flank'];
 const QUICK_LETTERS = ['All', 'A', 'B', 'C', 'D', 'E', 'F', 'G', 'H', 'I', 'J', 'K', 'L', 'M', 'N', 'O', 'P', 'Q', 'R', 'S', 'T', 'V', 'Y', 'Z'];
 
-export const LearnPage: React.FC = () => {
+export const LearnPage: React.FC<{ mode?: 'learn' | 'openings' }> = ({ mode = 'learn' }) => {
   const { user, settings, openInAnalyze, openInPlay, pendingStudy, clearPendingStudy, setShowAuthModal } = useApp();
   const t = getPack(settings.language);
-  const [sub, setSub] = useState<LearnSubTab>('trainer');
+  const [sub, setSub] = useState<LearnSubTab>(mode === 'openings' ? 'trainer' : 'lessons');
 
   // Lessons state
   const [courseIdx, setCourseIdx] = useState(0);
@@ -218,17 +280,31 @@ export const LearnPage: React.FC = () => {
   const [proLoading, setProLoading] = useState(false);
   const [proError, setProError] = useState('');
 
-  // Opening Explorer state
+  // Opening Explorer state (uses ALL ~3,900+ merged openings)
   const [expChess, setExpChess] = useState(() => new Chess());
   const [expMoves, setExpMoves] = useState<string[]>([]);
   const [expQuery, setExpQuery] = useState('');
+  const [selectedExpOpening, setSelectedExpOpening] = useState<OpeningEntry | null>(TRAINABLE_OPENINGS[2] ?? TRAINABLE_OPENINGS[0]);
   const [lichessBook, setLichessBook] = useState<Array<{ san: string; white: number; draws: number; black: number }>>([]);
   const [liveSync, setLiveSync] = useState(false);
 
+  const loadOpeningInExplorer = (entry: OpeningEntry) => {
+    const c = new Chess();
+    const played: string[] = [];
+    for (const san of entry.moves) {
+      const m = c.move(san);
+      if (!m) break;
+      played.push(m.san);
+    }
+    setExpChess(c);
+    setExpMoves(played);
+    setSelectedExpOpening(entry);
+  };
+
   const filteredExplorerOpenings = useMemo(() => {
     const q = expQuery.trim().toLowerCase();
-    if (!q) return BUNDLED_OPENINGS;
-    return BUNDLED_OPENINGS.filter((entry) => {
+    if (!q) return TRAINABLE_OPENINGS;
+    return TRAINABLE_OPENINGS.filter((entry) => {
       if (q.length === 1) {
         const words = entry.name.toLowerCase().replace(/[^a-z0-9\s]/g, ' ').split(/\s+/);
         return (
@@ -694,25 +770,44 @@ export const LearnPage: React.FC = () => {
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
           <h1 className="font-display text-2xl font-bold tracking-wider uppercase text-[var(--text-on-wood)] flex items-center gap-2">
-            <GraduationCap size={24} className="text-[var(--brass-bright)]" /> {t.learn.title}
+            {mode === 'openings' ? (
+              <>
+                <Compass size={24} className="text-[var(--brass-bright)]" /> Openings
+              </>
+            ) : (
+              <>
+                <GraduationCap size={24} className="text-[var(--brass-bright)]" /> {t.learn.title}
+              </>
+            )}
           </h1>
-          <p className="font-body text-sm text-[var(--text-muted-wood)]">{t.learn.subtitle}</p>
+          <p className="font-body text-sm text-[var(--text-muted-wood)]">
+            {mode === 'openings'
+              ? `Unified Opening Trainer & Explorer — all ${TRAINABLE_OPENINGS.length.toLocaleString()} ECO openings intact.`
+              : t.learn.subtitle}
+          </p>
         </div>
 
         <div className="flex flex-wrap gap-1.5 text-xs">
-          {[
-            { id: 'lessons', label: t.learn.lessons, icon: GraduationCap },
-            { id: 'trainer', label: t.learn.openingTrainer, icon: Sparkles },
-            { id: 'studies', label: t.learn.studies, icon: BookOpen },
-            { id: 'explorer', label: t.learn.explorer, icon: Compass },
-            { id: 'coords', label: t.learn.coords, icon: Crosshair },
-            { id: 'endgames', label: t.learn.endgames, icon: Target },
-          ].map((tab) => {
+          {(mode === 'openings'
+            ? [
+                { id: 'trainer', label: `${t.learn.openingTrainer} (Move 1)`, icon: Sparkles },
+                { id: 'explorer', label: `${t.learn.explorer} & Masters`, icon: Compass },
+              ]
+            : [
+                { id: 'lessons', label: t.learn.lessons, icon: GraduationCap },
+                { id: 'studies', label: t.learn.studies, icon: BookOpen },
+                { id: 'coords', label: t.learn.coords, icon: Crosshair },
+                { id: 'endgames', label: t.learn.endgames, icon: Target },
+              ]
+          ).map((tab) => {
             const Icon = tab.icon;
             return (
               <button
                 key={tab.id}
-                onClick={() => setSub(tab.id as LearnSubTab)}
+                onClick={() => {
+                  if (tab.id === 'explorer') loadOpeningInExplorer(trainerOpening);
+                  setSub(tab.id as LearnSubTab);
+                }}
                 className={`px-3 py-1.5 flex items-center gap-1.5 cursor-pointer ${
                   sub === tab.id ? 'sah-btn-active' : 'sah-btn'
                 }`}
@@ -778,7 +873,45 @@ export const LearnPage: React.FC = () => {
                 </span>
               </div>
               <h2 className="text-lg font-bold">{trainerOpening.name}</h2>
-              <p className="text-xs text-[var(--fg-muted)]">{trainerOpening.description}</p>
+              {(() => {
+                const info = buildOpeningExplanation(trainerOpening);
+                return (
+                  <div className="p-3 rounded-[4px] bg-[var(--parchment-alt)] border border-[var(--brass)]/70 space-y-2 text-xs">
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="font-display text-[10px] uppercase tracking-wider text-[var(--forest)] font-bold">
+                        Opening Guide • {trainerOpening.family}
+                      </span>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          loadOpeningInExplorer(trainerOpening);
+                          setSub('explorer');
+                        }}
+                        className="text-[10px] font-display text-[var(--forest)] underline cursor-pointer"
+                      >
+                        Open in Explorer →
+                      </button>
+                    </div>
+                    <p className="font-body text-[13px] leading-snug text-[var(--ink)]">{info.summary}</p>
+                    <p className="font-body text-[11px] italic text-[var(--ink-muted)]">{info.character}</p>
+                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 pt-1">
+                      <div className="p-2 rounded-[3px] bg-[var(--parchment)] border border-[var(--brass)]/40">
+                        <div className="font-display text-[10px] font-bold text-[var(--ink)] mb-0.5">White&apos;s Plan</div>
+                        <p className="font-body text-[11px] leading-snug text-[var(--ink-muted)]">{info.whitePlan}</p>
+                      </div>
+                      <div className="p-2 rounded-[3px] bg-[var(--parchment)] border border-[var(--brass)]/40">
+                        <div className="font-display text-[10px] font-bold text-[var(--ink)] mb-0.5">Black&apos;s Plan</div>
+                        <p className="font-body text-[11px] leading-snug text-[var(--ink-muted)]">{info.blackPlan}</p>
+                      </div>
+                    </div>
+                    {info.parentRef && (
+                      <div className="text-[10px] font-body text-[var(--ink-muted)]">
+                        Parent family: <strong className="text-[var(--ink)]">{info.parentRef}</strong>
+                      </div>
+                    )}
+                  </div>
+                );
+              })()}
 
               {/* Side picker */}
               <div className="flex items-center gap-2 text-xs pt-1">
@@ -1422,13 +1555,16 @@ export const LearnPage: React.FC = () => {
                 <span className="sah-clock text-xs text-[var(--ink-muted)] truncate">{expMoves.join(' ') || t.analyze.startPos}</span>
               </div>
               <div className="flex items-center justify-between gap-2 flex-wrap">
-                <h2 className="font-display text-lg font-bold text-[var(--ink)]">{currentOpening?.name || t.learn.explorer}</h2>
-                {currentOpening && (
+                <h2 className="font-display text-lg font-bold text-[var(--ink)]">
+                  {currentOpening?.name || selectedExpOpening?.name || t.learn.explorer}
+                </h2>
+                {(currentOpening || selectedExpOpening) && (
                   <button
                     type="button"
                     onClick={() => {
+                      const target = currentOpening || selectedExpOpening!;
                       const idx = TRAINABLE_OPENINGS.findIndex(
-                        (o) => o.name === currentOpening.name && o.eco === currentOpening.eco
+                        (o) => o.name === target.name && o.eco === target.eco
                       );
                       resetTrainer(idx >= 0 ? idx : 0, trainerSide);
                       setSub('trainer');
@@ -1439,7 +1575,32 @@ export const LearnPage: React.FC = () => {
                   </button>
                 )}
               </div>
-              <p className="font-body text-xs text-[var(--ink-muted)]">{currentOpening?.description || t.analyze.movesEmpty}</p>
+              {(() => {
+                const activeEntry = currentOpening || selectedExpOpening;
+                if (!activeEntry) {
+                  return <p className="font-body text-xs text-[var(--ink-muted)]">{t.analyze.movesEmpty}</p>;
+                }
+                const info = buildOpeningExplanation(activeEntry);
+                return (
+                  <div className="p-3 rounded-[4px] bg-[var(--parchment-alt)] border border-[var(--brass)]/70 space-y-2 text-xs">
+                    <div className="font-display text-[10px] uppercase tracking-wider text-[var(--forest)] font-bold">
+                      Opening Guide • {activeEntry.eco} • {activeEntry.family}
+                    </div>
+                    <p className="font-body text-[13px] leading-snug text-[var(--ink)]">{info.summary}</p>
+                    <p className="font-body text-[11px] italic text-[var(--ink-muted)]">{info.character}</p>
+                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 pt-1">
+                      <div className="p-2 rounded-[3px] bg-[var(--parchment)] border border-[var(--brass)]/40">
+                        <div className="font-display text-[10px] font-bold text-[var(--ink)] mb-0.5">White&apos;s Plan</div>
+                        <p className="font-body text-[11px] leading-snug text-[var(--ink-muted)]">{info.whitePlan}</p>
+                      </div>
+                      <div className="p-2 rounded-[3px] bg-[var(--parchment)] border border-[var(--brass)]/40">
+                        <div className="font-display text-[10px] font-bold text-[var(--ink)] mb-0.5">Black&apos;s Plan</div>
+                        <p className="font-body text-[11px] leading-snug text-[var(--ink-muted)]">{info.blackPlan}</p>
+                      </div>
+                    </div>
+                  </div>
+                );
+              })()}
 
               <div className="space-y-1.5 pt-2 border-t border-[var(--border-subtle)]">
                 <div className="font-display text-xs font-bold text-[var(--ink-muted)] uppercase">ECO</div>
@@ -1500,7 +1661,7 @@ export const LearnPage: React.FC = () => {
             <div className="sah-card p-4 space-y-2.5">
               <div className="flex items-center justify-between gap-2">
                 <div className="font-display text-xs font-bold uppercase text-[var(--ink-muted)]">
-                  {t.learn.openingLibrary} ({filteredExplorerOpenings.length})
+                  {t.learn.openingLibrary} ({filteredExplorerOpenings.length.toLocaleString()})
                 </div>
                 {expQuery && (
                   <button
@@ -1520,7 +1681,7 @@ export const LearnPage: React.FC = () => {
                   type="text"
                   value={expQuery}
                   onChange={(e) => setExpQuery(e.target.value)}
-                  placeholder="Search openings (1 letter, name, or ECO e.g. S, R, B20)…"
+                  placeholder="Search all 3,900+ openings (1 letter, name, or ECO e.g. S, R, B20)…"
                   aria-label="Search openings"
                   className="sah-input w-full pl-8 pr-3 py-1.5 text-xs"
                 />
@@ -1531,8 +1692,8 @@ export const LearnPage: React.FC = () => {
                 {filteredExplorerOpenings.length === 0 ? (
                   <p className="text-xs text-[var(--ink-muted)] text-center py-4">No matching openings found.</p>
                 ) : (
-                  filteredExplorerOpenings.map((o) => {
-                    const isSelected = currentOpening?.name === o.name && currentOpening?.eco === o.eco;
+                  filteredExplorerOpenings.slice(0, 100).map((o) => {
+                    const isSelected = (currentOpening?.name || selectedExpOpening?.name) === o.name && (currentOpening?.eco || selectedExpOpening?.eco) === o.eco;
                     return (
                       <div
                         key={o.eco + o.name}
@@ -1545,10 +1706,9 @@ export const LearnPage: React.FC = () => {
                         <button
                           type="button"
                           onClick={() => {
-                            const c = new Chess();
-                            for (const mv of o.moves) c.move(mv);
-                            setExpChess(c);
-                            setExpMoves(o.moves);
+                            loadOpeningInExplorer(o);
+                            const idx = TRAINABLE_OPENINGS.findIndex((entry) => entry.name === o.name && entry.eco === o.eco);
+                            if (idx >= 0) setTrainerIdx(idx);
                           }}
                           className="min-w-0 flex-1 text-left cursor-pointer"
                         >

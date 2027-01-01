@@ -1,9 +1,27 @@
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import { Chess, type Square } from 'chess.js';
-import { Flag, Flame, Lightbulb, Puzzle, RotateCw, Swords, Timer, Zap, CheckCircle2, XCircle } from 'lucide-react';
+import {
+  ChevronLeft,
+  ChevronRight,
+  ChevronsLeft,
+  ChevronsRight,
+  Flag,
+  Flame,
+  Lightbulb,
+  Microscope,
+  Puzzle,
+  RotateCw,
+  Swords,
+  Target,
+  Timer,
+  Zap,
+  CheckCircle2,
+  XCircle,
+} from 'lucide-react';
 import { BUNDLED_PUZZLES, hasFeature, type PuzzleItem } from '@sah/shared';
 import lichessPuzzlesRaw from '../data/lichess-puzzles.json';
 import { ChessBoard } from '../components/ChessBoard';
+import { ChessPiece } from '../components/PieceSVGs';
 import { TierBadge } from '../components/TierBadge';
 import { apiFetch } from '../lib/api';
 import { useApp } from '../lib/store';
@@ -78,6 +96,24 @@ export const PuzzlesPage: React.FC = () => {
   const [feedback, setFeedback] = useState<'idle' | 'correct' | 'wrong' | 'solved' | 'resigned'>('idle');
   const [showHint, setShowHint] = useState(false);
   const [showSolution, setShowSolution] = useState(false);
+  const [jumpNext, setJumpNext] = useState<boolean>(() => {
+    try {
+      const saved = localStorage.getItem('sah_puzzle_jump_next');
+      return saved === null ? true : saved === '1';
+    } catch {
+      return true;
+    }
+  });
+  const toggleJumpNext = (checked: boolean) => {
+    setJumpNext(checked);
+    try {
+      localStorage.setItem('sah_puzzle_jump_next', checked ? '1' : '0');
+    } catch {
+      // ignore
+    }
+  };
+  const [viewPly, setViewPly] = useState<number | null>(null);
+  const [ratedEnabled, setRatedEnabled] = useState<boolean>(true);
 
   // Rush / Storm / Streak / Battle state
   const [score, setScore] = useState(0);
@@ -367,8 +403,8 @@ export const PuzzlesPage: React.FC = () => {
             .then((r) => setLastDelta(r.ratingDelta))
             .catch(() => {});
         }
-        if (sessionActive) {
-          setTimeout(() => nextPuzzle(), 450);
+        if (sessionActive || jumpNext) {
+          setTimeout(() => nextPuzzle(), sessionActive ? 450 : 750);
         }
       } else {
         setFeedback('correct');
@@ -428,24 +464,85 @@ export const PuzzlesPage: React.FC = () => {
 
   const rushUnlimited = hasFeature(effectiveTier, 'unlimitedPuzzleRush');
 
+  useEffect(() => {
+    setViewPly(null);
+  }, [currentPuzzle.id, stepIdx]);
+
+  const puzzleTimeline = useMemo(() => {
+    const fens: string[] = [currentPuzzle.fen];
+    const sans: string[] = [];
+    const lastMoves: Array<{ from: string; to: string } | null> = [null];
+    const revealAll = showSolution || feedback === 'solved' || feedback === 'resigned';
+    const limit = revealAll ? currentPuzzle.moves.length : Math.min(stepIdx, currentPuzzle.moves.length);
+    const baseParts = currentPuzzle.fen.split(' ');
+    const startTurn = baseParts[1] === 'b' ? 'b' : 'w';
+    const startMoveNum = Math.max(1, Number(baseParts[5]) || 1);
+    try {
+      const c = new Chess(currentPuzzle.fen);
+      for (let i = 0; i < limit; i++) {
+        const uci = currentPuzzle.moves[i];
+        if (!uci || uci.length < 4) break;
+        const m = c.move({
+          from: uci.slice(0, 2),
+          to: uci.slice(2, 4),
+          promotion: uci[4] || undefined,
+        });
+        if (!m) break;
+        sans.push(m.san);
+        fens.push(c.fen());
+        lastMoves.push({ from: m.from, to: m.to });
+      }
+    } catch {
+      // ignore invalid puzzle line
+    }
+    // Build 2-column rows [moveNum, whitePlyIdx | null, blackPlyIdx | null]
+    const rows: Array<{ moveNum: number; whiteIdx: number | null; blackIdx: number | null }> = [];
+    let moveNum = startMoveNum;
+    let i = 0;
+    if (startTurn === 'b' && sans.length > 0) {
+      rows.push({ moveNum, whiteIdx: null, blackIdx: 0 });
+      moveNum++;
+      i = 1;
+    }
+    while (i < sans.length) {
+      const whiteIdx = i;
+      const blackIdx = i + 1 < sans.length ? i + 1 : null;
+      rows.push({ moveNum, whiteIdx, blackIdx });
+      moveNum++;
+      i += 2;
+    }
+    return { fens, sans, lastMoves, rows };
+  }, [currentPuzzle, stepIdx, showSolution, feedback]);
+
+  const maxPly = puzzleTimeline.fens.length - 1;
+  const activePly = viewPly === null ? maxPly : Math.max(0, Math.min(viewPly, maxPly));
+  const activeFen = viewPly === null ? chess.fen() : (puzzleTimeline.fens[activePly] ?? chess.fen());
+  const activeLastMove = puzzleTimeline.lastMoves[activePly] ?? null;
+  const displayRating = user ? user.ratings.puzzle : offlinePuzzleRating;
+  const turnSide = chess.turn();
+
   return (
-    <div className="max-w-6xl mx-auto space-y-5">
-      {/* Mode Strip */}
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <div>
-          <h1 className="font-display text-2xl font-bold tracking-wider uppercase text-[var(--text-on-wood)] flex items-center gap-2">
-            <Puzzle size={22} className="text-[var(--brass-bright)]" /> {t.puzzles.title}
+    <div className="max-w-[1380px] mx-auto space-y-3.5">
+      {/* Compact Header & Mode Bar */}
+      <div className="flex flex-wrap items-center justify-between gap-2.5">
+        <div className="flex items-center gap-2.5">
+          <h1 className="font-display text-xl font-bold tracking-wider uppercase text-[var(--text-on-wood)] flex items-center gap-2">
+            <Puzzle size={20} className="text-[var(--brass-bright)]" /> {t.puzzles.title}
           </h1>
-          <p className="font-body text-sm text-[var(--text-muted-wood)]">{t.puzzles.subtitle}</p>
+          {dailyNotice && (
+            <span className="px-2 py-0.5 rounded-[4px] bg-[var(--forest)] text-[#F5EBD6] border border-[var(--brass-bright)] font-display text-[10px]">
+              {dailyNotice}
+            </span>
+          )}
         </div>
 
         <div className="flex flex-wrap gap-1.5 text-xs">
           {[
             { id: 'rated', label: t.puzzles.rated, icon: Puzzle },
-            { id: 'daily', label: t.puzzles.daily, icon: Flame },
+            { id: 'daily', label: dailyLoading ? 'Daily…' : t.puzzles.daily, icon: Flame },
             { id: 'storm', label: t.puzzles.storm, icon: Zap },
             { id: 'streak', label: t.puzzles.streak, icon: Flame },
-            { id: 'rush3', label: t.puzzles.rush3, icon: Timer },
+            { id: 'rush3', label: `${t.puzzles.rush3} (${rushBest})`, icon: Timer },
             { id: 'survival', label: t.puzzles.survival, icon: Timer },
             { id: 'battle', label: t.puzzles.battle, icon: Swords },
           ].map((m) => {
@@ -454,7 +551,7 @@ export const PuzzlesPage: React.FC = () => {
               <button
                 key={m.id}
                 onClick={() => startMode(m.id as PuzzleMode)}
-                className={`px-3 py-1.5 flex items-center gap-1.5 cursor-pointer transition ${
+                className={`px-2.5 py-1.5 flex items-center gap-1.5 cursor-pointer transition ${
                   mode === m.id ? 'sah-btn-active' : 'sah-btn'
                 }`}
               >
@@ -465,63 +562,195 @@ export const PuzzlesPage: React.FC = () => {
         </div>
       </div>
 
-      {/* Quick Featured Row: Live Daily Puzzle & Puzzle Rush (3:00) */}
-      <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-        <button
-          type="button"
-          onClick={() => startMode('daily')}
-          className={`sah-card px-4 py-3 text-left flex items-center justify-between gap-3 cursor-pointer hover:bg-[var(--card-hover)] ${
-            mode === 'daily' ? 'border-[var(--forest)]' : ''
-          }`}
-        >
-          <div className="min-w-0">
-            <div className="font-display text-xs font-bold uppercase tracking-wider text-[var(--forest)] flex items-center gap-1.5">
-              <Flame size={13} /> {dailyLoading ? 'Loading Daily…' : 'Lichess Puzzle of the Day'}
+      {/* 3-Column Lichess Reference Layout in SAH Wood & Parchment Theme */}
+      <div className="grid grid-cols-1 lg:grid-cols-[235px_minmax(0,1fr)_285px] xl:grid-cols-[260px_minmax(0,1fr)_315px] gap-4 items-start">
+        {/* LEFT RAIL: Meta, Rated + Big Rating, Themes, Jump-to-next + Difficulty */}
+        <aside className="space-y-3 order-2 lg:order-1">
+          {/* Card 1: Puzzle Metadata */}
+          <div className="sah-card p-3.5 space-y-2.5">
+            <div className="flex items-start gap-2.5">
+              <div className="w-9 h-9 rounded-[4px] bg-[var(--parchment-alt)] border border-[var(--brass)] flex items-center justify-center shrink-0 text-[var(--forest)]">
+                <Target size={19} />
+              </div>
+              <div className="min-w-0">
+                <div className="font-display text-xs font-bold text-[var(--ink)] truncate">
+                  Puzzle <span className="text-[var(--forest)]">#{currentPuzzle.id.slice(0, 8)}</span>
+                </div>
+                <div className="font-body text-xs text-[var(--ink-muted)]">
+                  Rating:{' '}
+                  <strong className="sah-clock text-[var(--ink)]">
+                    {feedback === 'solved' || feedback === 'resigned' ? currentPuzzle.rating : 'hidden'}
+                  </strong>
+                </div>
+                <div className="font-body text-[11px] text-[var(--ink-muted)] truncate">
+                  {currentPuzzle.title || t.puzzles.tacticalPuzzle}
+                </div>
+              </div>
             </div>
-            <div className="font-body text-xs text-[var(--ink-muted)] truncate">
-              {dailyNotice || 'Live daily tactical challenge with offline fallback'}
+            <div className="pt-2 border-t border-[var(--brass)]/40 flex flex-wrap gap-1">
+              {currentPuzzle.themes.slice(0, 4).map((th) => (
+                <span
+                  key={th}
+                  className="px-1.5 py-0.5 rounded-[3px] bg-[var(--parchment-alt)] border border-[var(--brass)]/70 text-[10px] font-body text-[var(--ink)]"
+                >
+                  #{th}
+                </span>
+              ))}
             </div>
           </div>
-          <span className="sah-btn px-2.5 py-1 text-[11px] shrink-0">Play Daily</span>
-        </button>
 
-        <button
-          type="button"
-          onClick={() => startMode(mode === 'rush3' ? 'rated' : 'rush3')}
-          className={`sah-card px-4 py-3 text-left flex items-center justify-between gap-3 cursor-pointer hover:bg-[var(--card-hover)] ${
-            mode === 'rush3' ? 'border-[var(--forest)]' : ''
-          }`}
-        >
-          <div className="min-w-0">
-            <div className="font-display text-xs font-bold uppercase tracking-wider text-[var(--forest)] flex items-center gap-1.5">
-              <Timer size={13} /> Puzzle Rush (3:00 Streak)
-            </div>
-            <div className="font-body text-xs text-[var(--ink-muted)]">
-              Ascending ratings • 3 strikes • Best: <strong className="sah-clock text-[var(--ink)]">{rushBest}</strong>
+          {/* Card 2: Rated Toggle + Large Rating Display */}
+          <div className="sah-card p-3.5 space-y-2">
+            <label className="flex items-center gap-2 cursor-pointer select-none">
+              <button
+                type="button"
+                role="switch"
+                aria-checked={ratedEnabled}
+                onClick={() => setRatedEnabled((v) => !v)}
+                className={`relative w-10 h-5 rounded-full border transition cursor-pointer ${
+                  ratedEnabled
+                    ? 'bg-[var(--forest)] border-[var(--brass-bright)]'
+                    : 'bg-[var(--parchment-alt)] border-[var(--brass)]'
+                }`}
+              >
+                <span
+                  className={`absolute top-0.5 w-3.5 h-3.5 rounded-full transition-all ${
+                    ratedEnabled ? 'left-5 bg-[#F5EBD6]' : 'left-0.5 bg-[var(--ink-muted)]'
+                  }`}
+                />
+              </button>
+              <span className="font-display text-xs font-bold text-[var(--ink)]">
+                {ratedEnabled ? t.puzzles.rated : 'Casual'}
+              </span>
+              {lastDelta !== null && (
+                <span
+                  className={`ml-auto sah-clock text-xs font-bold ${
+                    lastDelta >= 0 ? 'text-[var(--forest)]' : 'text-[var(--danger)]'
+                  }`}
+                >
+                  {lastDelta >= 0 ? `+${lastDelta}` : lastDelta}
+                </span>
+              )}
+            </label>
+            <div className="text-center py-1">
+              <div className="sah-clock text-4xl font-bold tracking-tight text-[var(--ink)]">
+                {displayRating}
+              </div>
+              <div className="font-display text-[10px] uppercase tracking-wider text-[var(--ink-muted)]">
+                {user ? t.puzzles.yourPuzzle : 'Local Puzzle Rating'}
+              </div>
             </div>
           </div>
-          <span className="sah-btn-active px-2.5 py-1 text-[11px] shrink-0">
-            {mode === 'rush3' ? 'Switch to Rated' : 'Start Rush'}
-          </span>
-        </button>
-      </div>
 
-      <div className="grid grid-cols-1 lg:grid-cols-12 gap-5 items-start">
-        {/* Sticky non-jumping board column */}
-        <div className="lg:col-span-7 lg:sticky lg:top-0 max-w-[min(740px,calc(100vh-165px))] mx-auto w-full space-y-2.5">
+          {/* Card 3: Puzzle Themes */}
+          <div className="sah-card p-3.5 space-y-2.5">
+            <div className="flex items-center justify-between gap-2">
+              <div className="font-display text-xs font-bold text-[var(--forest)]">« Puzzle Themes</div>
+              <button
+                type="button"
+                onClick={() => startMode(mode === 'retry' ? 'rated' : 'retry')}
+                disabled={missedQueue.length === 0 && mode !== 'retry'}
+                className={`px-2 py-0.5 text-[10px] cursor-pointer disabled:opacity-45 ${
+                  mode === 'retry' ? 'sah-btn-active' : 'sah-btn'
+                }`}
+              >
+                Missed ({missedQueue.length})
+              </button>
+            </div>
+            <p className="font-body text-xs text-[var(--ink-muted)] leading-snug">
+              A mix of tactical motifs — pick a theme below or train everything like real games.
+            </p>
+            <div className="flex flex-wrap gap-1">
+              {allThemes.slice(0, 10).map((th) => (
+                <button
+                  key={th}
+                  type="button"
+                  onClick={() => setTheme(th)}
+                  className={`px-2 py-0.5 text-[10px] capitalize cursor-pointer ${
+                    theme === th ? 'sah-btn-active' : 'sah-btn'
+                  }`}
+                >
+                  {th === 'all' ? t.common.all : th}
+                </button>
+              ))}
+            </div>
+          </div>
+
+          {/* Card 4: Jump to Next Immediately + Difficulty Level */}
+          <div className="sah-card p-3.5 space-y-3">
+            <label className="flex items-center gap-2.5 cursor-pointer select-none">
+              <button
+                type="button"
+                role="switch"
+                aria-checked={jumpNext}
+                onClick={() => toggleJumpNext(!jumpNext)}
+                className={`relative w-10 h-5 rounded-full border shrink-0 transition cursor-pointer ${
+                  jumpNext
+                    ? 'bg-[var(--forest)] border-[var(--brass-bright)]'
+                    : 'bg-[var(--parchment-alt)] border-[var(--brass)]'
+                }`}
+              >
+                <span
+                  className={`absolute top-0.5 w-3.5 h-3.5 rounded-full transition-all ${
+                    jumpNext ? 'left-5 bg-[#F5EBD6]' : 'left-0.5 bg-[var(--ink-muted)]'
+                  }`}
+                />
+              </button>
+              <span className="font-body text-xs font-semibold text-[var(--ink)] leading-tight">
+                Jump to next puzzle immediately
+              </span>
+            </label>
+
+            <div className="flex items-center justify-between gap-2">
+              <span className="font-body text-xs text-[var(--ink-muted)] shrink-0">Difficulty level</span>
+              <select
+                value={difficulty}
+                onChange={(e) => {
+                  if (mode === 'retry') setMode('rated');
+                  setDifficulty(e.target.value as DifficultyFilter);
+                }}
+                aria-label="Difficulty level"
+                className="flex-1 min-w-0 px-2 py-1 rounded-[4px] bg-[var(--parchment-alt)] border border-[var(--brass)] text-xs font-body text-[var(--ink)] cursor-pointer"
+              >
+                <option value="all">Normal (All)</option>
+                <option value="easy">Easy (&lt;1100)</option>
+                <option value="medium">Medium (1100–1650)</option>
+                <option value="hard">Hard (&gt;1650)</option>
+              </select>
+            </div>
+          </div>
+
+          {!rushUnlimited && (
+            <div className="sah-card p-3 flex items-center justify-between gap-2 text-xs">
+              <div className="min-w-0">
+                <div className="font-display text-[11px] font-bold flex items-center gap-1.5 text-[var(--ink)]">
+                  {t.puzzles.rushLimitsTitle} <TierBadge tier="plus" />
+                </div>
+              </div>
+              <button onClick={() => setActiveTab('settings')} className="sah-btn px-2 py-1 text-[10px] shrink-0">
+                {t.puzzles.switchTier}
+              </button>
+            </div>
+          )}
+        </aside>
+
+        {/* CENTER COLUMN: Hero Chess Board */}
+        <div className="order-1 lg:order-2 lg:sticky lg:top-0 max-w-[min(700px,calc(100vh-145px))] mx-auto w-full space-y-2.5">
           <ChessBoard
-            fen={chess.fen()}
+            fen={activeFen}
             orientation={orientation}
             onMove={handleMove}
-            interactive={feedback !== 'solved' && feedback !== 'resigned'}
+            interactive={viewPly === null && feedback !== 'solved' && feedback !== 'resigned'}
             allowedColor={chess.turn()}
+            lastMove={activeLastMove}
             palette={settings.boardPalette}
             pieceSet={settings.pieceSet}
             moveInput={settings.moveInput}
             showCoordinates={settings.showCoordinates}
             showLegalMoves={settings.showLegalMoves}
-            arrows={hintArrow}
+            arrows={viewPly === null ? hintArrow : []}
           />
+
           {(sessionActive || timeLeftSec === 0 || strikes >= 3) && (
             <div className="sah-card px-4 py-2.5 flex items-center justify-between text-xs font-semibold">
               <span className="font-display text-[var(--forest)] uppercase">{mode}</span>
@@ -539,162 +768,233 @@ export const PuzzlesPage: React.FC = () => {
           )}
         </div>
 
-        <div className="lg:col-span-5 space-y-4">
-          <div className="sah-card p-5 space-y-4">
-            <div className="flex items-start justify-between gap-2">
-              <div>
-                <h2 className="font-display font-bold text-lg text-[var(--ink)]">{currentPuzzle.title || t.puzzles.tacticalPuzzle}</h2>
-                <p className="font-body text-sm text-[var(--ink-muted)]">
-                  {chess.turn() === 'w' ? t.common.white : t.common.black} {t.play.toMove} • {t.common.rating} <span className="sah-clock font-bold text-[var(--ink)]">{currentPuzzle.rating}</span>
-                </p>
-              </div>
-              <div className="text-right text-xs px-2.5 py-1.5 rounded-[4px] bg-[var(--parchment-alt)] border border-[var(--brass)]">
-                <div className="font-display text-[10px] uppercase tracking-wider text-[var(--ink-muted)]">{user ? t.puzzles.yourPuzzle : 'Local Rating'}</div>
-                <div className="sah-clock font-bold text-sm text-[var(--ink)]">{user ? user.ratings.puzzle : offlinePuzzleRating}</div>
-              </div>
-            </div>
+        {/* RIGHT RAIL: Move List + Your Turn / Actions + Replay Bar (Lichess style) */}
+        <div className="order-3 sah-card flex flex-col overflow-hidden lg:min-h-[480px] xl:min-h-[540px]">
+          {/* Move List Header */}
+          <div className="px-3.5 py-2.5 bg-[var(--parchment-alt)] border-b border-[var(--brass)] flex items-center justify-between">
+            <span className="font-display text-[11px] font-bold uppercase tracking-wider text-[var(--ink)]">
+              Moves
+            </span>
+            <span className="sah-clock text-[11px] text-[var(--ink-muted)]">
+              {puzzleTimeline.sans.length} ply
+            </span>
+          </div>
 
-            {feedback === 'solved' && (
-              <div className="p-3 rounded-[4px] bg-[var(--forest)] text-[#F5EBD6] border border-[var(--brass-bright)] flex items-center justify-between text-xs">
-                <span className="font-display font-bold flex items-center gap-1.5">
-                  <CheckCircle2 size={16} /> {t.puzzles.solved} {lastDelta !== null ? `(${lastDelta >= 0 ? '+' : ''}${lastDelta})` : ''}
-                </span>
-                <button onClick={nextPuzzle} className="sah-btn px-3 py-1">{t.common.next}</button>
+          {/* Scrollable 2-Column Move Table */}
+          <div className="flex-1 overflow-y-auto max-h-[260px] lg:max-h-[300px] divide-y divide-[var(--brass)]/25 text-xs">
+            {puzzleTimeline.rows.length === 0 ? (
+              <div className="p-4 text-center font-body text-xs text-[var(--ink-muted)]">
+                Make the best move on the board.
               </div>
+            ) : (
+              puzzleTimeline.rows.map((row) => (
+                <div key={row.moveNum} className="grid grid-cols-[36px_1fr_1fr] items-center">
+                  <span className="px-2 py-1.5 text-center sah-clock text-[11px] text-[var(--ink-muted)] bg-[var(--parchment-alt)]/60">
+                    {row.moveNum}
+                  </span>
+                  {row.whiteIdx !== null ? (
+                    <button
+                      type="button"
+                      onClick={() => setViewPly(row.whiteIdx! + 1 === maxPly ? null : row.whiteIdx! + 1)}
+                      className={`px-2.5 py-1.5 text-left sah-clock font-semibold cursor-pointer transition ${
+                        activePly === row.whiteIdx + 1
+                          ? 'bg-[var(--forest)] text-[#F5EBD6]'
+                          : 'text-[var(--ink)] hover:bg-[var(--parchment-alt)]'
+                      }`}
+                    >
+                      {puzzleTimeline.sans[row.whiteIdx]}
+                    </button>
+                  ) : (
+                    <span className="px-2.5 py-1.5 text-[var(--ink-muted)]">…</span>
+                  )}
+                  {row.blackIdx !== null ? (
+                    <button
+                      type="button"
+                      onClick={() => setViewPly(row.blackIdx! + 1 === maxPly ? null : row.blackIdx! + 1)}
+                      className={`px-2.5 py-1.5 text-left sah-clock font-semibold cursor-pointer transition ${
+                        activePly === row.blackIdx + 1
+                          ? 'bg-[var(--forest)] text-[#F5EBD6]'
+                          : 'text-[var(--ink)] hover:bg-[var(--parchment-alt)]'
+                      }`}
+                    >
+                      {puzzleTimeline.sans[row.blackIdx]}
+                    </button>
+                  ) : (
+                    <span className="px-2.5 py-1.5" />
+                  )}
+                </div>
+              ))
             )}
-            {feedback === 'wrong' && (
-              <div className="p-3 rounded-[4px] bg-red-900/15 border border-red-800/40 flex items-center justify-between text-xs">
-                <span className="font-display font-bold text-red-900 flex items-center gap-1.5">
+          </div>
+
+          {/* Turn Prompt / Feedback Box */}
+          <div className="p-4 border-t border-[var(--brass)] bg-[var(--parchment)] space-y-3">
+            {feedback === 'solved' ? (
+              <div className="p-3 rounded-[4px] bg-[var(--forest)] text-[#F5EBD6] border border-[var(--brass-bright)] space-y-2 text-center">
+                <div className="font-display font-bold text-sm flex items-center justify-center gap-1.5">
+                  <CheckCircle2 size={17} /> {t.puzzles.solved}{' '}
+                  {lastDelta !== null ? `(${lastDelta >= 0 ? '+' : ''}${lastDelta})` : ''}
+                </div>
+                <button
+                  type="button"
+                  onClick={nextPuzzle}
+                  className="sah-btn w-full py-1.5 text-xs font-bold cursor-pointer"
+                >
+                  Jump to Next Puzzle →
+                </button>
+              </div>
+            ) : feedback === 'wrong' ? (
+              <div className="p-3 rounded-[4px] bg-red-900/15 border border-red-800/40 space-y-2 text-center">
+                <div className="font-display font-bold text-xs text-red-900 flex items-center justify-center gap-1.5">
                   <XCircle size={16} /> {t.puzzles.notBestMove}
-                </span>
-                <button onClick={() => setFeedback('idle')} className="sah-btn px-3 py-1">{t.common.retry}</button>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => setFeedback('idle')}
+                  className="sah-btn px-3 py-1 text-xs cursor-pointer"
+                >
+                  {t.common.retry}
+                </button>
+              </div>
+            ) : feedback === 'resigned' ? (
+              <div className="p-3 rounded-[4px] bg-red-900/15 border border-red-800/40 space-y-2 text-center">
+                <div className="font-display font-bold text-xs text-red-900 flex items-center justify-center gap-1.5">
+                  <Flag size={15} /> {t.common.resign}{' '}
+                  {lastDelta !== null ? `(${lastDelta >= 0 ? '+' : ''}${lastDelta})` : ''}
+                </div>
+                <button
+                  type="button"
+                  onClick={nextPuzzle}
+                  className="sah-btn-active w-full py-1.5 text-xs cursor-pointer"
+                >
+                  Jump to Next Puzzle →
+                </button>
+              </div>
+            ) : (
+              <div className="flex items-center gap-3 justify-center py-1">
+                <div className="w-11 h-11 rounded-[4px] bg-[var(--parchment-alt)] border border-[var(--brass)] flex items-center justify-center shrink-0">
+                  <ChessPiece color={turnSide} type="k" set={settings.pieceSet} className="w-9 h-9" />
+                </div>
+                <div>
+                  <div className="font-display text-sm font-bold text-[var(--ink)]">Your turn</div>
+                  <div className="font-body text-xs text-[var(--ink-muted)]">
+                    Find the best move for {turnSide === 'w' ? t.common.white.toLowerCase() : t.common.black.toLowerCase()}.
+                  </div>
+                </div>
               </div>
             )}
-
-            {feedback === 'resigned' && (
-              <div className="p-3 rounded-[4px] bg-red-900/15 border border-red-800/40 flex items-center justify-between text-xs">
-                <span className="font-display font-bold text-red-900 flex items-center gap-1.5">
-                  <Flag size={15} /> {t.common.resign} {lastDelta !== null ? `(${lastDelta >= 0 ? '+' : ''}${lastDelta})` : ''}
-                </span>
-                <button onClick={nextPuzzle} className="sah-btn-active px-3 py-1">{t.common.next}</button>
-              </div>
-            )}
-
-            <div className="flex flex-wrap gap-1.5">
-              {currentPuzzle.themes.map((th) => (
-                <span key={th} className="px-2 py-0.5 rounded-[4px] bg-[var(--parchment-alt)] border border-[var(--brass)] text-[11px] font-body text-[var(--ink)]">
-                  #{th}
-                </span>
-              ))}
-            </div>
 
             {showSolution && (
-              <div className="p-2.5 rounded-[4px] bg-[var(--parchment-alt)] border border-[var(--brass)] text-xs font-mono-num text-[var(--ink)]">
-                <span className="font-display font-bold uppercase text-[var(--forest)] mr-1.5">Solution:</span>
+              <div className="p-2 rounded-[4px] bg-[var(--parchment-alt)] border border-[var(--brass)] text-[11px] font-mono-num text-[var(--ink)]">
+                <span className="font-display font-bold uppercase text-[var(--forest)] mr-1">Solution:</span>
                 {currentPuzzle.moves.slice(stepIdx).join(' ')}
               </div>
             )}
 
-            <div className="grid grid-cols-2 gap-2 text-xs">
-              <button onClick={() => setShowHint(true)} className="sah-btn py-2 flex items-center justify-center gap-1.5">
-                <Lightbulb size={14} className="text-[var(--forest)]" /> {t.common.hint}
-              </button>
+            {/* Lichess-style Hint / Solution / Jump actions */}
+            <div className="flex items-center justify-center gap-3 pt-1">
               <button
+                type="button"
+                onClick={() => setShowHint(true)}
+                className="font-display text-[11px] font-bold uppercase text-[var(--forest)] hover:underline flex items-center gap-1 cursor-pointer"
+              >
+                <Lightbulb size={13} /> Get a Hint
+              </button>
+              <span className="text-[var(--brass)]">•</span>
+              <button
+                type="button"
                 onClick={() => {
                   setShowHint(true);
                   setShowSolution((v) => !v);
                 }}
-                className="sah-btn py-2 flex items-center justify-center gap-1.5"
+                className="font-display text-[11px] font-bold uppercase text-[var(--forest)] hover:underline cursor-pointer"
               >
-                <CheckCircle2 size={14} className="text-[var(--forest)]" /> {showSolution ? 'Hide Solution' : 'Show Solution'}
+                {showSolution ? 'Hide Solution' : 'View the Solution'}
               </button>
-              <button onClick={() => setOrientation((o) => (o === 'w' ? 'b' : 'w'))} className="sah-btn py-2 flex items-center justify-center gap-1.5">
-                <RotateCw size={14} /> {t.common.flip}
-              </button>
-              <button onClick={nextPuzzle} className="sah-btn-active py-2">
-                {t.puzzles.nextPuzzle}
-              </button>
-              <button
-                onClick={() => openInAnalyze({ initialFen: currentPuzzle.fen, moves: [] })}
-                className="sah-btn py-2 col-span-2"
-              >
-                {t.puzzles.analyze}
-              </button>
-              {feedback !== 'solved' && feedback !== 'resigned' && (
-                <button
-                  onClick={resignPuzzle}
-                  className="sah-btn py-2 col-span-2 text-[var(--danger)] flex items-center justify-center gap-1.5"
-                >
-                  <Flag size={14} /> {t.common.resign}
-                </button>
-              )}
             </div>
 
-            <div className="pt-3 border-t border-[var(--border-subtle)] space-y-2">
-              <div className="flex items-center justify-between gap-2">
-                <div className="font-display text-xs font-bold uppercase tracking-wider text-[var(--ink-muted)]">Difficulty</div>
+            {feedback !== 'solved' && feedback !== 'resigned' && (
+              <div className="grid grid-cols-2 gap-1.5 pt-1">
                 <button
                   type="button"
-                  onClick={() => startMode(mode === 'retry' ? 'rated' : 'retry')}
-                  disabled={missedQueue.length === 0 && mode !== 'retry'}
-                  className={`px-2 py-0.5 text-[10px] ${mode === 'retry' ? 'sah-btn-active' : 'sah-btn'}`}
+                  onClick={nextPuzzle}
+                  className="sah-btn-active py-1.5 text-[11px] cursor-pointer"
                 >
-                  Retry Missed ({missedQueue.length})
+                  Jump to Next
+                </button>
+                <button
+                  type="button"
+                  onClick={resignPuzzle}
+                  className="sah-btn py-1.5 text-[11px] text-[var(--danger)] flex items-center justify-center gap-1 cursor-pointer"
+                >
+                  <Flag size={12} /> {t.common.resign}
                 </button>
               </div>
-              <div className="flex flex-wrap gap-1.5">
-                {([
-                  { id: 'all' as const, label: 'All' },
-                  { id: 'easy' as const, label: 'Easy <1100' },
-                  { id: 'medium' as const, label: 'Med 1100–1650' },
-                  { id: 'hard' as const, label: 'Hard >1650' },
-                ]).map((d) => (
-                  <button
-                    key={d.id}
-                    type="button"
-                    onClick={() => {
-                      if (mode === 'retry') setMode('rated');
-                      setDifficulty(d.id);
-                    }}
-                    className={`px-2.5 py-1 text-[11px] cursor-pointer ${
-                      difficulty === d.id && mode !== 'retry' ? 'sah-btn-active' : 'sah-btn'
-                    }`}
-                  >
-                    {d.label}
-                  </button>
-                ))}
-              </div>
-            </div>
-
-            <div className="pt-3 border-t border-[var(--border-subtle)] space-y-2">
-              <div className="font-display text-xs font-bold uppercase tracking-wider text-[var(--ink-muted)]">{t.puzzles.filterByTheme}</div>
-              <div className="flex flex-wrap gap-1.5">
-                {allThemes.slice(0, 12).map((th) => (
-                  <button
-                    key={th}
-                    onClick={() => setTheme(th)}
-                    className={`px-2.5 py-1 text-[11px] capitalize cursor-pointer ${
-                      theme === th ? 'sah-btn-active' : 'sah-btn'
-                    }`}
-                  >
-                    {th === 'all' ? t.common.all : th}
-                  </button>
-                ))}
-              </div>
-            </div>
+            )}
           </div>
 
-          {!rushUnlimited && (
-            <div className="sah-card p-4 flex items-center justify-between gap-3 text-xs">
-              <div className="space-y-0.5">
-                <div className="font-display font-bold flex items-center gap-2 text-[var(--ink)]">{t.puzzles.rushLimitsTitle} <TierBadge tier="plus" /></div>
-                <p className="font-body text-[var(--ink-muted)]">{t.puzzles.rushLimitsDesc}</p>
-              </div>
-              <button onClick={() => setActiveTab('settings')} className="sah-btn px-3 py-1.5 shrink-0">
-                {t.puzzles.switchTier}
+          {/* Bottom Replay & Utility Control Bar */}
+          <div className="px-2 py-2 bg-[var(--parchment-alt)] border-t border-[var(--brass)] flex items-center justify-between gap-1">
+            <div className="flex items-center gap-0.5">
+              <button
+                type="button"
+                title="Start"
+                onClick={() => setViewPly(0)}
+                disabled={activePly <= 0}
+                className="p-1.5 rounded-[3px] text-[var(--ink)] hover:bg-[var(--parchment)] disabled:opacity-35 cursor-pointer"
+              >
+                <ChevronsLeft size={16} />
+              </button>
+              <button
+                type="button"
+                title="Previous move"
+                onClick={() => setViewPly(Math.max(0, activePly - 1))}
+                disabled={activePly <= 0}
+                className="p-1.5 rounded-[3px] text-[var(--ink)] hover:bg-[var(--parchment)] disabled:opacity-35 cursor-pointer"
+              >
+                <ChevronLeft size={16} />
+              </button>
+              <button
+                type="button"
+                title="Next move"
+                onClick={() => {
+                  const next = Math.min(maxPly, activePly + 1);
+                  setViewPly(next === maxPly ? null : next);
+                }}
+                disabled={activePly >= maxPly}
+                className="p-1.5 rounded-[3px] text-[var(--ink)] hover:bg-[var(--parchment)] disabled:opacity-35 cursor-pointer"
+              >
+                <ChevronRight size={16} />
+              </button>
+              <button
+                type="button"
+                title="Latest move"
+                onClick={() => setViewPly(null)}
+                disabled={viewPly === null}
+                className="p-1.5 rounded-[3px] text-[var(--ink)] hover:bg-[var(--parchment)] disabled:opacity-35 cursor-pointer"
+              >
+                <ChevronsRight size={16} />
               </button>
             </div>
-          )}
+            <div className="flex items-center gap-1">
+              <button
+                type="button"
+                title={t.common.flip}
+                onClick={() => setOrientation((o) => (o === 'w' ? 'b' : 'w'))}
+                className="p-1.5 rounded-[3px] text-[var(--ink)] hover:bg-[var(--parchment)] cursor-pointer"
+              >
+                <RotateCw size={15} />
+              </button>
+              <button
+                type="button"
+                title={t.puzzles.analyze}
+                onClick={() => openInAnalyze({ initialFen: currentPuzzle.fen, moves: [] })}
+                className="p-1.5 rounded-[3px] text-[var(--ink)] hover:bg-[var(--parchment)] cursor-pointer"
+              >
+                <Microscope size={15} />
+              </button>
+            </div>
+          </div>
         </div>
       </div>
     </div>

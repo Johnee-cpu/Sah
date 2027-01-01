@@ -92,35 +92,35 @@ const PIECE_ALIASES: Array<{ piece: 'n' | 'b' | 'r' | 'q' | 'k'; words: string[]
   {
     piece: 'n',
     words: [
-      'knight', 'night', 'springer', 'cavallo', 'конь', 'коня', '马', '馬',
+      'knight', 'night', 'springer', 'cavallo', 'cavalier', 'конь', 'коня', '马', '馬',
       'घोड़ा', 'घोडा', 'skoczek', 'skakač', 'skakac', 'скакач', 'konj', 'коњ',
     ],
   },
   {
     piece: 'b',
     words: [
-      'bishop', 'läufer', 'laufer', 'alfiere', 'слон', 'слона', '象', '相',
+      'bishop', 'läufer', 'laufer', 'alfiere', 'fou', 'слон', 'слона', '象', '相',
       'ऊँट', 'ऊंट', 'goniec', 'lovac', 'ловац',
     ],
   },
   {
     piece: 'r',
     words: [
-      'rook', 'rock', 'turm', 'torre', 'ладья', 'ладью', '车', '車',
+      'rook', 'rock', 'turm', 'torre', 'tour', 'ладья', 'ладью', '车', '車',
       'हाथी', 'wieża', 'wieza', 'top', 'топ', 'kula', 'кула',
     ],
   },
   {
     piece: 'q',
     words: [
-      'queen', 'dame', 'regina', 'donna', 'ферзь', 'ферзя', '后', 'वज़ीर', 'वजीर', 'रानी',
+      'queen', 'dame', 'regina', 'donna', 'reine', 'ферзь', 'ферзя', '后', 'वज़ीर', 'वजीर', 'रानी',
       'hetman', 'dama', 'kraljica', 'дама', 'краљица',
     ],
   },
   {
     piece: 'k',
     words: [
-      'king', 'könig', 'konig', 're', 'король', 'короля', '王', 'राजा',
+      'king', 'könig', 'konig', 're', 'roi', 'король', 'короля', '王', 'राजा',
       'król', 'krol', 'kralj', 'краљ',
     ],
   },
@@ -128,13 +128,13 @@ const PIECE_ALIASES: Array<{ piece: 'n' | 'b' | 'r' | 'q' | 'k'; words: string[]
 
 const CASTLE_KING_WORDS = [
   'castle kingside', 'short castle', 'kingside castle', 'castle short',
-  'kurze rochade', 'arrocco corto', 'короткая рокировка', '王翼易位', '短易位',
+  'kurze rochade', 'arrocco corto', 'petit roque', 'короткая рокировка', '王翼易位', '短易位',
   'किंगसाइड कैसल', 'krótka roszada', 'krotka roszada', 'mala rokada', 'мала рокада', 'o-o',
 ];
 
 const CASTLE_QUEEN_WORDS = [
   'castle queenside', 'long castle', 'queenside castle', 'castle long',
-  'lange rochade', 'arrocco lungo', 'длинная рокировка', '后翼易位', '长易位',
+  'lange rochade', 'arrocco lungo', 'grand roque', 'длинная рокировка', '后翼易位', '长易位',
   'क्वीनसाइड कैसल', 'długa roszada', 'dluga roszada', 'velika rokada', 'велика рокада', 'o-o-o',
 ];
 
@@ -143,6 +143,7 @@ const STOP_VOICE_PHRASES = [
   'deactivate voice', 'disable voice', 'stop voice', 'mute mic',
   'sprache aus', 'mikrofon aus', 'sprachsteuerung aus', 'zuhören beenden',
   'spegni voce', 'disattiva voce', 'spegni microfono', 'disattiva microfono', 'ferma ascolto',
+  'arrête la voix', 'coupe le micro', 'stop voix', 'désactiver la voix',
   'выключить голос', 'выключи голос', 'микрофон выкл', 'отключить голос', 'стоп микрофон',
   '关闭语音', '停止语音', '关闭麦克风', '停止聆听',
   'वॉयस बंद', 'आवाज़ बंद', 'माइक बंद', 'सुनना बंद',
@@ -152,31 +153,31 @@ const STOP_VOICE_PHRASES = [
 ];
 
 const UNDO_WORDS = [
-  'takeback', 'undo', 'zurück', 'zuruck', 'annulla', 'отменить', 'отмена',
+  'takeback', 'undo', 'zurück', 'zuruck', 'annulla', 'annuler', 'отменить', 'отмена',
   '悔棋', 'वापस', 'cofnij', 'vrati', 'врати',
 ];
 
 const READ_BOARD_PHRASES = [
   'read board', 'read position', 'position', 'brett vorlesen', 'stellung',
-  'leggi scacchiera', 'posizione', 'прочитать доску', 'доску', 'позиция', '朗读', '读棋盘',
+  'leggi scacchiera', 'posizione', 'lire l\'échiquier', 'lire échiquier', 'прочитать доску', 'доску', 'позиция', '朗读', '读棋盘',
   'बोर्ड', 'czytaj', 'szachownicę', 'pročitaj', 'procitaj', 'ploču', 'прочитај', 'таблу',
 ];
 
 const READ_PIECES_PHRASES = [
-  'read pieces', 'list pieces', 'where are', 'figuren vorlesen', 'leggi pezzi',
+  'read pieces', 'list pieces', 'where are', 'figuren vorlesen', 'leggi pezzi', 'lire les pièces',
   'фигуры на доске', '朗读棋子', 'मोहरे बताओ', 'czytaj figury',
   'pročitaj figure', 'procitaj figure', 'прочитај фигуре',
 ];
 
 const REPEAT_PHRASES = [
   'repeat', 'last move', 'say again', 'wiederholen', 'letzter zug',
-  'ripeti', 'ultima mossa', 'повтори', 'повторить', 'последний ход',
+  'ripeti', 'ultima mossa', 'répète', 'répéter', 'dernier coup', 'повтори', 'повторить', 'последний ход',
   '重复', '上一步', 'दोहराएँ', 'पिछली चाल', 'powtórz', 'powtorz', 'ostatni ruch',
   'ponovi', 'zadnji potez', 'poslednji potez', 'понови', 'последњи потез',
 ];
 
 const RESIGN_WORDS = [
-  'resign', 'aufgeben', 'abbandona', 'сдаться', 'сдаюсь',
+  'resign', 'aufgeben', 'abbandona', 'abandonner', 'abandon', 'сдаться', 'сдаюсь',
   '认输', 'हार मानें', 'हार', 'poddaj', 'predaj', 'предај', 'предајем',
 ];
 
@@ -192,6 +193,8 @@ const FILE_WORD_MAP: Record<string, string> = {
   eins: '1', zwei: '2', zwo: '2', drei: '3', vier: '4', fünf: '5', funf: '5', sechs: '6', sieben: '7', acht: '8',
   // Italian digits
   uno: '1', due: '2', tre: '3', quattro: '4', cinque: '5', sei: '6', sette: '7', otto: '8',
+  // French digits
+  un: '1', une: '1', deux: '2', trois: '3', quatre: '4', cinq: '5', sept: '7', huit: '8',
   // Croatian / Serbian Latin digits
   jedan: '1', dva: '2', tri: '3', četiri: '4', cetiri: '4', pet: '5', šest: '6', sest: '6', sedam: '7', osam: '8',
   // Serbian Cyrillic digits
@@ -363,6 +366,30 @@ export function parseBestTranscript(
 // SPOKEN MOVE & BOARD FORMATTERS
 // ============================================================================
 
+const SR_CYR_FILES: Record<string, string> = {
+  a: 'а', b: 'бе', c: 'це', d: 'де', e: 'е', f: 'еф', g: 'ге', h: 'ха',
+};
+const HR_LAT_FILES: Record<string, string> = {
+  a: 'a', b: 'be', c: 'ce', d: 'de', e: 'e', f: 'ef', g: 'ge', h: 'ha',
+};
+
+/**
+ * Prevent South Slavic TTS engines from expanding "g4" -> "gram 4" or "h4" -> "sat 4"
+ * by pronouncing chess files phonetically ("ge 4", "ef 3", "ha 1").
+ */
+function formatSquareForSpeech(sq: string, lang: LanguageCode): string {
+  if (!sq || sq.length !== 2) return sq;
+  const f = sq[0].toLowerCase();
+  const rank = sq[1];
+  if (lang === 'sr') {
+    return `${SR_CYR_FILES[f] ?? f} ${rank}`;
+  }
+  if (lang === 'hr') {
+    return `${HR_LAT_FILES[f] ?? f} ${rank}`;
+  }
+  return sq;
+}
+
 export function formatMoveForSpeech(
   move: {
     color?: 'w' | 'b';
@@ -396,8 +423,7 @@ export function formatMoveForSpeech(
   } else {
     const pieceName = pack.speech.pieces[move.piece] || move.piece;
     const action = move.captured ? pack.speech.captures : pack.speech.movesTo;
-    // Space out square characters slightly only where needed — "e2" reads cleanly in all TTS engines
-    text = `${sidePrefix}${pieceName} ${move.from} ${action} ${move.to}`;
+    text = `${sidePrefix}${pieceName} ${formatSquareForSpeech(move.from, lang)} ${action} ${formatSquareForSpeech(move.to, lang)}`;
     if (move.promotion) {
       const promoKey = move.promotion.toLowerCase() as 'p' | 'n' | 'b' | 'r' | 'q' | 'k';
       const promoName = pack.speech.pieces[promoKey] || move.promotion;
@@ -467,7 +493,7 @@ export function formatPiecesForSpeech(chess: Chess, lang: LanguageCode): string 
     for (let f = 0; f < 8; f++) {
       const cell = board[r][f];
       if (!cell) continue;
-      const entry = `${pack.speech.pieces[cell.type]} ${files[f]}${ranks[r]}`;
+      const entry = `${pack.speech.pieces[cell.type]} ${formatSquareForSpeech(`${files[f]}${ranks[r]}`, lang)}`;
       if (cell.color === 'w') whiteList.push(entry);
       else blackList.push(entry);
     }
@@ -491,6 +517,9 @@ let speakingActive = false;
 let speechUnlocked = false;
 let speechGeneration = 0;
 let cachedVoices: SpeechSynthesisVoice[] = [];
+// Module-level reference prevents Chrome/Safari from garbage-collecting active utterances mid-sentence
+let activeUtterance: SpeechSynthesisUtterance | null = null;
+let lastCancelAt = 0;
 const speechStateListeners = new Set<(speaking: boolean) => void>();
 
 function notifySpeechState(active: boolean) {
@@ -517,6 +546,30 @@ function refreshVoices(): SpeechSynthesisVoice[] {
   const v = window.speechSynthesis.getVoices();
   if (v && v.length > 0) cachedVoices = v;
   return cachedVoices;
+}
+
+async function waitForVoicesReady(): Promise<SpeechSynthesisVoice[]> {
+  const immediate = refreshVoices();
+  if (immediate.length > 0 || typeof window === 'undefined' || !('speechSynthesis' in window)) {
+    return immediate;
+  }
+  return new Promise((resolve) => {
+    let done = false;
+    const finish = () => {
+      if (done) return;
+      done = true;
+      resolve(refreshVoices());
+    };
+    const timer = setTimeout(finish, 300);
+    const prev = window.speechSynthesis.onvoiceschanged;
+    window.speechSynthesis.onvoiceschanged = (ev) => {
+      if (typeof prev === 'function') {
+        try { prev.call(window.speechSynthesis, ev); } catch { /* ignore */ }
+      }
+      clearTimeout(timer);
+      finish();
+    };
+  });
 }
 
 /** Unlock iOS Safari / Android Chrome speechSynthesis on the first user gesture and preload voices. */
@@ -548,53 +601,89 @@ export function ensureSpeechUnlocked(): void {
   }
 }
 
-const NOVELTY_VOICE_RE = /\b(eddy|flo|grandma|grandpa|jacques|reed|rocko|sandy|shelley|albert|bad news|bahh|bells|boing|bubbles|cellos|good news|jester|organ|superstar|trinoids|whisper|wobble|zarvox)\b/i;
+const NOVELTY_VOICE_RE = /\b(eddy|flo|grandma|grandpa|jacques|reed|rocko|sandy|shelley|albert|bad news|bahh|bells|boing|bubbles|cellos|good news|jester|organ|superstar|trinoids|whisper|wobble|zarvox|espeak)\b/i;
+const PREMIUM_LOCAL_RE = /\b(enhanced|premium|siri|amélie|amelie|thomas|audrey|aurélie|aurelie|denise|henri|julie|paul|lana|samantha|ava|daniel|karen|moira|serena)\b/i;
+const NEURAL_ONLINE_RE = /\b(natural|neural|online|wavenet|studio)\b/i;
 
-function rankCandidateVoices(voices: SpeechSynthesisVoice[], predicate: (v: SpeechSynthesisVoice) => boolean): SpeechSynthesisVoice[] {
+function rankCandidateVoices(
+  voices: SpeechSynthesisVoice[],
+  predicate: (v: SpeechSynthesisVoice) => boolean,
+  preferCloudNeural = false
+): SpeechSynthesisVoice[] {
   const matches = voices.filter(predicate);
   if (matches.length === 0) return [];
-  const naturalLocal = matches.filter((v) => v.localService && !NOVELTY_VOICE_RE.test(v.name));
-  const naturalCloud = matches.filter((v) => !v.localService && !NOVELTY_VOICE_RE.test(v.name));
-  const other = matches.filter((v) => NOVELTY_VOICE_RE.test(v.name));
-  return [...naturalLocal, ...naturalCloud, ...other];
+  const score = (v: SpeechSynthesisVoice): number => {
+    if (NOVELTY_VOICE_RE.test(v.name)) return 100;
+    const isNeural = NEURAL_ONLINE_RE.test(v.name);
+    const isPremiumLocal = v.localService && PREMIUM_LOCAL_RE.test(v.name);
+    const isGoogle = /\bgoogle\b/i.test(v.name);
+    if (preferCloudNeural) {
+      if (isNeural) return 1;
+      if (isPremiumLocal) return 2;
+      if (isGoogle) return 3;
+      if (!v.localService) return 4;
+      return 5;
+    }
+    // For languages like French/English/German, local enhanced/standard voices start instantaneously
+    // and never hang silently like Chrome's cloud voices can.
+    if (isPremiumLocal) return 1;
+    if (isNeural) return 2;
+    if (v.localService) return 3;
+    if (isGoogle) return 4;
+    return 5;
+  };
+  return [...matches].sort((a, b) => score(a) - score(b));
+}
+
+function sanitizeSouthSlavicSquares(text: string, lang: LanguageCode): string {
+  const map = lang === 'sr' ? SR_CYR_FILES : HR_LAT_FILES;
+  // Convert any standalone chess square ("g4", "G 4", "h5") to phonetic spelling ("ge 4", "ha 5")
+  return text.replace(/\b([a-hA-H])\s?([1-8])\b/g, (_m, f: string, r: string) => `${map[f.toLowerCase()] ?? f} ${r}`);
 }
 
 function resolveWebVoiceAndText(
   text: string,
-  lang: LanguageCode
+  lang: LanguageCode,
+  voices: SpeechSynthesisVoice[]
 ): { speakStr: string; locale: string; candidates: SpeechSynthesisVoice[] } {
   const pack = getPack(lang);
-  const voices = refreshVoices();
   const targetLocale = pack.locale.toLowerCase();
   const langPrefix = targetLocale.split('-')[0];
+  const preparedText = lang === 'sr' || lang === 'hr' ? sanitizeSouthSlavicSquares(text, lang) : text;
+  const preferCloudNeural = lang === 'sr' || lang === 'hr';
 
-  const exact = rankCandidateVoices(voices, (v) => v.lang.toLowerCase().replace('_', '-') === targetLocale);
+  const normLang = (v: SpeechSynthesisVoice) => v.lang.toLowerCase().replace('_', '-');
+  const exact = rankCandidateVoices(voices, (v) => normLang(v) === targetLocale, preferCloudNeural);
   const prefix = rankCandidateVoices(
     voices,
-    (v) =>
-      v.lang.toLowerCase().replace('_', '-') !== targetLocale &&
-      (v.lang.toLowerCase().replace('_', '-').startsWith(`${langPrefix}-`) || v.lang.toLowerCase() === langPrefix)
+    (v) => {
+      const nl = normLang(v);
+      return nl !== targetLocale && (nl.startsWith(`${langPrefix}-`) || nl === langPrefix);
+    },
+    preferCloudNeural
   );
   const combined = [...exact, ...prefix];
   if (combined.length > 0) {
-    return { speakStr: text, locale: combined[0].lang, candidates: combined };
+    return { speakStr: preparedText, locale: combined[0].lang, candidates: combined };
   }
 
   // Serbian web fallback: browsers often lack an sr-RS voice, so transliterate Cyrillic -> Latin
-  // and pair with a closely mutually intelligible South Slavic voice (hr/bs/sl) or Latin default.
+  // and pair with bs/sl/hr regional voices (preferring bs/sl first so Serbian sounds distinct from Croatian when available).
   if (lang === 'sr') {
-    const latinText = serbianCyrillicToLatin(text);
-    const regional = rankCandidateVoices(voices, (v) => {
-      const l = v.lang.toLowerCase();
-      return l.startsWith('hr') || l.startsWith('bs') || l.startsWith('sr') || l.startsWith('sl');
-    });
+    const latinText = sanitizeSouthSlavicSquares(serbianCyrillicToLatin(preparedText), 'hr');
+    const bsSl = rankCandidateVoices(voices, (v) => {
+      const l = normLang(v);
+      return l.startsWith('bs') || l.startsWith('sl');
+    }, true);
+    const hr = rankCandidateVoices(voices, (v) => normLang(v).startsWith('hr'), true);
+    const regional = [...bsSl, ...hr];
     if (regional.length > 0) {
       return { speakStr: latinText, locale: regional[0].lang, candidates: regional };
     }
     return { speakStr: latinText, locale: 'hr-HR', candidates: [] };
   }
 
-  return { speakStr: text, locale: pack.locale, candidates: [] };
+  return { speakStr: preparedText, locale: pack.locale, candidates: [] };
 }
 
 async function runSingleUtterance(job: SpeechJob, gen: number): Promise<void> {
@@ -605,7 +694,8 @@ async function runSingleUtterance(job: SpeechJob, gen: number): Promise<void> {
   const capSpeech = getCapacitorSpeech();
   if (capSpeech) {
     try {
-      await capSpeech.speak({ text: job.text, locale: pack.locale, rate: job.rate });
+      const nativeText = job.lang === 'sr' || job.lang === 'hr' ? sanitizeSouthSlavicSquares(job.text, job.lang) : job.text;
+      await capSpeech.speak({ text: nativeText, locale: pack.locale, rate: job.rate });
       return;
     } catch {
       // Fall through to Web SpeechSynthesis if native plugin fails
@@ -614,43 +704,62 @@ async function runSingleUtterance(job: SpeechJob, gen: number): Promise<void> {
 
   // 2. Web SpeechSynthesis (works on Desktop Web, Mobile Safari/Chrome, Electron macOS/Windows)
   if (typeof window !== 'undefined' && 'speechSynthesis' in window) {
-    const { speakStr, locale, candidates } = resolveWebVoiceAndText(job.text, job.lang);
+    const voices = await waitForVoicesReady();
+    if (gen !== speechGeneration) return;
+
+    const { speakStr, locale, candidates } = resolveWebVoiceAndText(job.text, job.lang, voices);
     const speakOnce = (useVoice: SpeechSynthesisVoice | null, useLocale: string) =>
       new Promise<boolean>((resolve) => {
         let settled = false;
         let started = false;
+        let keepAlive: ReturnType<typeof setInterval> | null = null;
         const done = (ok: boolean) => {
           if (settled) return;
           settled = true;
           clearTimeout(startTimer);
           clearTimeout(safetyTimer);
+          if (keepAlive) clearInterval(keepAlive);
+          if (activeUtterance === utter) activeUtterance = null;
           resolve(ok);
         };
 
-        // If a cloud/broken voice hangs silently without firing onstart within 1.1s, abort and try next voice
+        // Allow neural voices up to 2.2s to start without getting cut off prematurely
         const startTimer = setTimeout(() => {
           if (!started && !settled) {
-            try { window.speechSynthesis.cancel(); } catch { /* ignore */ }
+            try {
+              window.speechSynthesis.cancel();
+              lastCancelAt = Date.now();
+            } catch { /* ignore */ }
             done(false);
           }
-        }, 1100);
+        }, 2200);
 
-        const estimatedMs = Math.max(2600, Math.min(18000, (speakStr.length / Math.max(0.5, job.rate)) * 135 + 1800));
+        const estimatedMs = Math.max(3000, Math.min(20000, (speakStr.length / Math.max(0.5, job.rate)) * 145 + 2200));
         const safetyTimer = setTimeout(() => done(started), estimatedMs);
 
+        const utter = new SpeechSynthesisUtterance(speakStr);
         try {
           if (window.speechSynthesis.paused) {
             window.speechSynthesis.resume();
           }
-          const utter = new SpeechSynthesisUtterance(speakStr);
           utter.lang = useVoice?.lang || useLocale;
           if (useVoice) utter.voice = useVoice;
-          utter.rate = Math.max(0.55, Math.min(1.5, job.rate));
-          utter.pitch = 1.0;
+          utter.rate = Math.max(0.55, Math.min(1.5, job.lang === 'sr' ? job.rate * 0.95 : job.rate));
+          utter.pitch = job.lang === 'sr' ? 0.94 : job.lang === 'hr' ? 1.04 : 1.0;
           utter.volume = 1.0;
+          activeUtterance = utter;
           utter.onstart = () => {
             started = true;
             clearTimeout(startTimer);
+            // Work around Chrome's 15-second SpeechSynthesis stall bug
+            keepAlive = setInterval(() => {
+              try {
+                if (window.speechSynthesis.speaking && !window.speechSynthesis.paused) {
+                  window.speechSynthesis.pause();
+                  window.speechSynthesis.resume();
+                }
+              } catch { /* ignore */ }
+            }, 9000);
           };
           utter.onend = () => done(true);
           utter.onerror = () => done(false);
@@ -660,11 +769,21 @@ async function runSingleUtterance(job: SpeechJob, gen: number): Promise<void> {
         }
       });
 
+    // Respect Chrome/Safari settle window after cancel() so speak() is never silently swallowed
+    const sinceCancel = Date.now() - lastCancelAt;
+    if (sinceCancel < 95) {
+      await new Promise((r) => setTimeout(r, 95 - sinceCancel));
+    }
+
     // Try up to 4 ranked candidate voices, then OS default for locale
     const attempts: Array<SpeechSynthesisVoice | null> = [...candidates.slice(0, 4), null];
-    for (const cand of attempts) {
+    for (let i = 0; i < attempts.length; i++) {
       if (gen !== speechGeneration) return;
-      const ok = await speakOnce(cand, locale);
+      if (i > 0) {
+        // Yield briefly after a failed/canceled candidate so Chrome doesn't drop the next utterance
+        await new Promise((r) => setTimeout(r, 110));
+      }
+      const ok = await speakOnce(attempts[i], locale);
       if (ok) return;
     }
   }
@@ -673,7 +792,12 @@ async function runSingleUtterance(job: SpeechJob, gen: number): Promise<void> {
   const desktop = getDesktopBridge();
   if (desktop?.speak) {
     try {
-      const speakStr = job.lang === 'sr' ? serbianCyrillicToLatin(job.text) : job.text;
+      const speakStr =
+        job.lang === 'sr'
+          ? sanitizeSouthSlavicSquares(serbianCyrillicToLatin(job.text), 'hr')
+          : job.lang === 'hr'
+            ? sanitizeSouthSlavicSquares(job.text, 'hr')
+            : job.text;
       await desktop.speak(speakStr, pack.locale, job.rate);
     } catch {
       // ignore
@@ -725,6 +849,8 @@ export function cancelSpeech(): void {
 
   if (typeof window !== 'undefined' && 'speechSynthesis' in window) {
     try {
+      activeUtterance = null;
+      lastCancelAt = Date.now();
       window.speechSynthesis.cancel();
     } catch {
       // ignore

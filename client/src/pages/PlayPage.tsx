@@ -556,6 +556,92 @@ export const PlayPage: React.FC = () => {
     }
   };
 
+  // Persist in-progress bot games so users can resume them anytime
+  const BOT_SAVE_KEY = 'sah_saved_bot_game';
+  useEffect(() => {
+    if (mode !== 'bot') return;
+    try {
+      if (gameOver) {
+        localStorage.removeItem(BOT_SAVE_KEY);
+      } else if (moves.length > 0) {
+        localStorage.setItem(
+          BOT_SAVE_KEY,
+          JSON.stringify({
+            fen: chess.fen(),
+            initialFen,
+            moves,
+            moveTimes,
+            lastMove,
+            playerColor,
+            whiteMs,
+            blackMs,
+            useCustomLevel,
+            customLevel,
+            botId: selectedBot.id,
+          })
+        );
+      }
+    } catch {
+      // ignore storage errors
+    }
+  }, [mode, gameOver, chess, initialFen, moves, moveTimes, lastMove, playerColor, whiteMs, blackMs, useCustomLevel, customLevel, selectedBot.id]);
+
+  const savedBotGame = (() => {
+    try {
+      const raw = localStorage.getItem(BOT_SAVE_KEY);
+      if (!raw) return null;
+      const parsed = JSON.parse(raw) as {
+        fen: string;
+        initialFen?: string;
+        moves: string[];
+        moveTimes?: number[];
+        lastMove?: { from: string; to: string } | null;
+        playerColor: 'w' | 'b';
+        whiteMs: number;
+        blackMs: number;
+        useCustomLevel: boolean;
+        customLevel: number;
+        botId: string;
+      };
+      if (!parsed?.fen || !Array.isArray(parsed.moves)) return null;
+      return parsed;
+    } catch {
+      return null;
+    }
+  })();
+
+  const resumeBotGame = () => {
+    if (!savedBotGame) return;
+    try {
+      const nextChess = new Chess(savedBotGame.fen);
+      const bot = BOT_PERSONALITIES.find((b) => b.id === savedBotGame.botId) ?? selectedBot;
+      setSelectedBot(bot);
+      setUseCustomLevel(savedBotGame.useCustomLevel);
+      setCustomLevel(savedBotGame.customLevel);
+      setPlayerColor(savedBotGame.playerColor);
+      setOrientation(savedBotGame.playerColor);
+      setChess(nextChess);
+      setInitialFen(savedBotGame.initialFen || nextChess.fen());
+      setMoves(savedBotGame.moves);
+      setMoveTimes(savedBotGame.moveTimes || []);
+      setLastMove(savedBotGame.lastMove || null);
+      setGameOver(null);
+      setBlunderAlert(null);
+      setPremoves([]);
+      setWhiteMs(savedBotGame.whiteMs);
+      setBlackMs(savedBotGame.blackMs);
+      setMode('bot');
+      lastMoveTs.current = Date.now();
+      const label = savedBotGame.useCustomLevel
+        ? `Stockfish Lvl ${savedBotGame.customLevel}`
+        : `${bot.name} (${bot.rating})`;
+      setStatusText(`vs. ${label}`);
+      setBotPanelOpen(false);
+    } catch {
+      try { localStorage.removeItem(BOT_SAVE_KEY); } catch { /* ignore */ }
+    }
+  };
+
   const finishLocalGame = useCallback(
     (c: Chess, result: '1-0' | '0-1' | '1/2-1/2', reason: string, updatedMoves: string[]) => {
       setGameOver({ result, reason });
@@ -1825,16 +1911,28 @@ export const PlayPage: React.FC = () => {
 
       {/* Main Action Modes */}
       <section className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3.5">
-        <button
-          onClick={() => setBotPanelOpen(true)}
-          className="sah-card p-5 text-left hover:bg-[var(--card-hover)] transition cursor-pointer space-y-2 border-emerald-500/35"
-        >
-          <div className="w-10 h-10 rounded-xl bg-emerald-500/15 text-emerald-400 flex items-center justify-center">
-            <Bot size={20} />
-          </div>
-          <h3 className="font-bold text-base">{t.play.playBots}</h3>
-          <p className="text-xs text-[var(--fg-muted)]">{t.play.playBotsDesc}</p>
-        </button>
+        <div className="sah-card p-5 text-left hover:bg-[var(--card-hover)] transition space-y-2 border-emerald-500/35 flex flex-col justify-between">
+          <button
+            type="button"
+            onClick={() => setBotPanelOpen(true)}
+            className="text-left space-y-2 cursor-pointer w-full"
+          >
+            <div className="w-10 h-10 rounded-xl bg-emerald-500/15 text-emerald-400 flex items-center justify-center">
+              <Bot size={20} />
+            </div>
+            <h3 className="font-bold text-base">{t.play.playBots}</h3>
+            <p className="text-xs text-[var(--fg-muted)]">{t.play.playBotsDesc}</p>
+          </button>
+          {savedBotGame && (
+            <button
+              type="button"
+              onClick={resumeBotGame}
+              className="sah-btn-active w-full py-1.5 text-xs flex items-center justify-center gap-1.5 cursor-pointer mt-2"
+            >
+              <RotateCw size={13} /> Resume ({savedBotGame.moves.length} moves)
+            </button>
+          )}
+        </div>
 
         <button
           onClick={() => startLocalGame('otb')}
@@ -1993,7 +2091,16 @@ export const PlayPage: React.FC = () => {
             </div>
 
             {/* Sticky Bottom Thumb-Friendly CTA */}
-            <div className="p-4 border-t border-[var(--border-subtle)] bg-[var(--bg-elev)]">
+            <div className="p-4 border-t border-[var(--border-subtle)] bg-[var(--bg-elev)] space-y-2">
+              {savedBotGame && (
+                <button
+                  type="button"
+                  onClick={resumeBotGame}
+                  className="sah-btn w-full py-2.5 text-sm flex items-center justify-center gap-2 cursor-pointer"
+                >
+                  <RotateCw size={15} /> Resume Game ({savedBotGame.moves.length} moves)
+                </button>
+              )}
               <button
                 onClick={() => {
                   setBotPanelOpen(false);
