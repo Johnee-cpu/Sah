@@ -1,34 +1,66 @@
 import React, { useEffect, useState } from 'react';
-import { ExternalLink, Eye, Radio, RefreshCw } from 'lucide-react';
+import { BookOpen, ExternalLink, Eye, Microscope, Radio, RefreshCw, Tv } from 'lucide-react';
+import { Chess } from 'chess.js';
 import type { BroadcastSummary, GameRecord } from '@sah/shared';
 import { ChessBoard } from '../components/ChessBoard';
 import { apiFetch } from '../lib/api';
+import { fetchLichessGamePgn, fetchLichessTvChannels, type LichessTvChannel } from '../lib/externalPlayers';
 import { useApp } from '../lib/store';
 import { getPack } from '../lib/i18n';
 
 export const WatchPage: React.FC = () => {
-  const { settings, openInAnalyze } = useApp();
+  const { settings, openInAnalyze, openInStudy } = useApp();
   const t = getPack(settings.language);
   const [liveGames, setLiveGames] = useState<GameRecord[]>([]);
   const [broadcasts, setBroadcasts] = useState<BroadcastSummary[]>([]);
+  const [tvChannels, setTvChannels] = useState<LichessTvChannel[]>([]);
   const [loading, setLoading] = useState(true);
+  const [tvBusyId, setTvBusyId] = useState<string | null>(null);
+  const [tvMsg, setTvMsg] = useState('');
 
   const load = async () => {
     setLoading(true);
-    try {
-      const data = await apiFetch<{ liveGames: GameRecord[]; broadcasts: BroadcastSummary[] }>('/api/watch/broadcasts');
-      setLiveGames(data.liveGames || []);
-      setBroadcasts(data.broadcasts || []);
-    } catch {
-      // ignore offline
-    } finally {
-      setLoading(false);
+    setTvMsg('');
+    const [watchRes, tvRes] = await Promise.allSettled([
+      apiFetch<{ liveGames: GameRecord[]; broadcasts: BroadcastSummary[] }>('/api/watch/broadcasts'),
+      fetchLichessTvChannels(),
+    ]);
+    if (watchRes.status === 'fulfilled') {
+      setLiveGames(watchRes.value.liveGames || []);
+      setBroadcasts(watchRes.value.broadcasts || []);
     }
+    if (tvRes.status === 'fulfilled') {
+      setTvChannels(tvRes.value.slice(0, 8));
+    }
+    setLoading(false);
   };
 
   useEffect(() => {
-    load();
+    void load();
   }, []);
+
+  const openTvGame = async (ch: LichessTvChannel, target: 'analyze' | 'study') => {
+    setTvBusyId(ch.gameId);
+    setTvMsg('');
+    try {
+      const pgn = await fetchLichessGamePgn(ch.gameId);
+      const c = new Chess();
+      c.loadPgn(pgn);
+      if (target === 'analyze') {
+        openInAnalyze({ initialFen: c.header()?.FEN ?? undefined, moves: c.history() });
+      } else {
+        openInStudy({
+          title: `Lichess TV — ${ch.channel} (${ch.userName})`,
+          fen: c.header()?.FEN ?? undefined,
+          pgn,
+        });
+      }
+    } catch {
+      setTvMsg('Could not load Lichess TV game PGN (offline or rate-limited).');
+    } finally {
+      setTvBusyId(null);
+    }
+  };
 
   return (
     <div className="max-w-5xl mx-auto space-y-6">
@@ -80,6 +112,51 @@ export const WatchPage: React.FC = () => {
         )}
       </section>
 
+      {/* Lichess Live TV Channels */}
+      {tvChannels.length > 0 && (
+        <section className="space-y-3">
+          <div className="flex items-center justify-between">
+            <h2 className="font-display text-xs font-bold uppercase tracking-widest text-[var(--text-muted-wood)] flex items-center gap-1.5">
+              <Tv size={14} /> Lichess Live TV ({tvChannels.length})
+            </h2>
+            {tvMsg && <span className="text-xs text-amber-300">{tvMsg}</span>}
+          </div>
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
+            {tvChannels.map((ch) => (
+              <div key={ch.channel} className="sah-card p-3.5 space-y-2 text-xs">
+                <div className="flex items-center justify-between gap-2">
+                  <span className="font-display font-bold uppercase text-[10px] tracking-wider px-1.5 py-0.5 rounded-[3px] bg-[var(--forest)] text-[#F5EBD6] border border-[var(--brass-bright)]">
+                    {ch.channel}
+                  </span>
+                  {ch.rating && <span className="sah-clock text-[11px] text-[var(--ink-muted)]">{ch.rating}</span>}
+                </div>
+                <div className="font-display font-bold truncate text-[var(--ink)]">
+                  {ch.title ? `${ch.title} ` : ''}{ch.userName}
+                </div>
+                <div className="grid grid-cols-2 gap-1.5">
+                  <button
+                    type="button"
+                    disabled={tvBusyId === ch.gameId}
+                    onClick={() => openTvGame(ch, 'analyze')}
+                    className="sah-btn py-1 text-[10px] flex items-center justify-center gap-1"
+                  >
+                    <Microscope size={11} /> Analyze
+                  </button>
+                  <button
+                    type="button"
+                    disabled={tvBusyId === ch.gameId}
+                    onClick={() => openTvGame(ch, 'study')}
+                    className="sah-btn py-1 text-[10px] flex items-center justify-center gap-1"
+                  >
+                    <BookOpen size={11} /> Study
+                  </button>
+                </div>
+              </div>
+            ))}
+          </div>
+        </section>
+      )}
+
       {/* Public Broadcasts */}
       <section className="space-y-3">
         <h2 className="font-display text-xs font-bold uppercase tracking-widest text-[var(--text-muted-wood)]">{t.watch.tournamentBroadcasts}</h2>
@@ -108,3 +185,4 @@ export const WatchPage: React.FC = () => {
     </div>
   );
 };
+

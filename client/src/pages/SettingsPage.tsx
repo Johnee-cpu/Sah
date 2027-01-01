@@ -6,11 +6,14 @@ import {
   Mic,
   Palette,
   Play,
+  RefreshCw,
   Settings,
   ShieldCheck,
   Sliders,
   Sparkles,
+  Terminal,
   Volume2,
+  X,
 } from 'lucide-react';
 import {
   TIER_CONFIGS,
@@ -26,9 +29,10 @@ import { useApp } from '../lib/store';
 import { getPack, LANGUAGE_LIST } from '../lib/i18n';
 import { ChessBoard } from '../components/ChessBoard';
 import { TierBadge } from '../components/TierBadge';
-import { stockfishClient, type EngineStatus } from '../lib/stockfishWorker';
+import { stockfishClient, type EngineStatus, type UciLogEntry } from '../lib/stockfishWorker';
 import { isVoiceRecognitionSupported, speakImmediate } from '../lib/voice';
 import { playChessSound } from '../lib/audio';
+import { triggerHaptic } from '../lib/haptics';
 
 const WOOD_THEMES: Array<{
   id: WoodThemeId;
@@ -60,8 +64,14 @@ export const SettingsPage: React.FC = () => {
   const t = getPack(settings.language);
   const extraThemes = hasFeature(effectiveTier, 'extraThemes');
   const [sfStatus, setSfStatus] = useState<EngineStatus>(stockfishClient.getStatus());
+  const [showLogModal, setShowLogModal] = useState(false);
+  const [uciLog, setUciLog] = useState<UciLogEntry[]>([]);
 
   useEffect(() => stockfishClient.onStatusChange(setSfStatus), []);
+  useEffect(() => {
+    if (!showLogModal) return;
+    return stockfishClient.onLog(setUciLog);
+  }, [showLogModal]);
 
   const voiceSupported = isVoiceRecognitionSupported();
 
@@ -368,6 +378,7 @@ export const SettingsPage: React.FC = () => {
             {[
               { key: 'premoves' as const, label: t.settings.enablePremoves },
               { key: 'soundEnabled' as const, label: t.settings.soundEffects },
+              { key: 'hapticsEnabled' as const, label: 'Haptic Feedback (Vibration)' },
               { key: 'showCoordinates' as const, label: t.settings.showCoordinates },
               { key: 'showLegalMoves' as const, label: t.settings.highlightLegal },
               { key: 'zenMode' as const, label: t.settings.zenFocusMode },
@@ -380,6 +391,7 @@ export const SettingsPage: React.FC = () => {
                   onChange={(e) => {
                     updateSettings({ [item.key]: e.target.checked });
                     if (item.key === 'soundEnabled' && e.target.checked) playChessSound('move', true);
+                    if (item.key === 'hapticsEnabled' && e.target.checked) triggerHaptic('move', true);
                   }}
                   className="w-4 h-4 accent-[var(--accent)]"
                 />
@@ -410,7 +422,7 @@ export const SettingsPage: React.FC = () => {
             <ShieldCheck size={14} className="text-[var(--accent)] shrink-0" /> {t.settings.rightClickArrows}
           </p>
 
-          <div className="pt-3 border-t border-[var(--border-subtle)] space-y-2 text-xs">
+          <div className="pt-3 border-t border-[var(--border-subtle)] space-y-2.5 text-xs">
             <div className="flex items-center justify-between">
               <span className="font-bold flex items-center gap-1.5"><Cpu size={14} className="text-[var(--accent)]" /> {t.settings.stockfishOfflineTitle}</span>
               <span className={`px-2 py-0.5 rounded-full text-[10px] font-bold uppercase ${
@@ -424,11 +436,87 @@ export const SettingsPage: React.FC = () => {
               </span>
             </div>
             <p className="text-[11px] text-[var(--fg-muted)]">{t.settings.stockfishOfflineDesc}</p>
+
+            {/* Configurable SF19 Performance Controls */}
+            <div className="grid grid-cols-2 gap-2 text-[11px]">
+              <label className="space-y-1">
+                <span className="text-[var(--fg-muted)] block">Depth (10–22)</span>
+                <select
+                  value={settings.engineDepth}
+                  onChange={(e) => updateSettings({ engineDepth: Number(e.target.value) })}
+                  className="sah-input w-full px-2 py-1"
+                >
+                  {[10, 12, 14, 16, 18, 20, 22].map((d) => (
+                    <option key={d} value={d}>Depth {d}</option>
+                  ))}
+                </select>
+              </label>
+              <label className="space-y-1">
+                <span className="text-[var(--fg-muted)] block">Move Time</span>
+                <select
+                  value={settings.engineMovetimeMs}
+                  onChange={(e) => updateSettings({ engineMovetimeMs: Number(e.target.value) })}
+                  className="sah-input w-full px-2 py-1"
+                >
+                  <option value={0}>Use Depth</option>
+                  <option value={500}>0.5s</option>
+                  <option value={1000}>1.0s</option>
+                  <option value={2000}>2.0s</option>
+                  <option value={5000}>5.0s</option>
+                </select>
+              </label>
+              <label className="space-y-1">
+                <span className="text-[var(--fg-muted)] block">Hash (MB)</span>
+                <select
+                  value={settings.engineHashMb}
+                  onChange={(e) => {
+                    const mb = Number(e.target.value);
+                    updateSettings({ engineHashMb: mb });
+                    stockfishClient.setHashMb(mb);
+                  }}
+                  className="sah-input w-full px-2 py-1"
+                >
+                  {[16, 32, 64, 128].map((mb) => (
+                    <option key={mb} value={mb}>{mb} MB</option>
+                  ))}
+                </select>
+              </label>
+              <label className="space-y-1">
+                <span className="text-[var(--fg-muted)] block">MultiPV Lines</span>
+                <select
+                  value={settings.engineMultiPv}
+                  onChange={(e) => updateSettings({ engineMultiPv: Number(e.target.value) })}
+                  className="sah-input w-full px-2 py-1"
+                >
+                  {[1, 2, 3, 4, 5].map((n) => (
+                    <option key={n} value={n}>{n} {n === 1 ? 'line' : 'lines'}</option>
+                  ))}
+                </select>
+              </label>
+            </div>
+
             {sfStatus === 'error' && stockfishClient.getErrorMessage() && (
               <div className="text-[11px] text-[var(--danger)] font-mono-num break-words bg-[var(--bg)] border border-[var(--border)] rounded-lg px-2.5 py-1.5">
                 {stockfishClient.getErrorMessage()}
               </div>
             )}
+            <div className="grid grid-cols-2 gap-1.5">
+              <button
+                type="button"
+                onClick={() => stockfishClient.restart(settings.engineHashMb)}
+                disabled={sfStatus === 'loading'}
+                className="sah-btn py-2 flex items-center justify-center gap-1"
+              >
+                <RefreshCw size={12} className={sfStatus === 'loading' ? 'animate-spin' : ''} /> Restart SF19
+              </button>
+              <button
+                type="button"
+                onClick={() => setShowLogModal(true)}
+                className="sah-btn py-2 flex items-center justify-center gap-1"
+              >
+                <Terminal size={12} /> UCI Log
+              </button>
+            </div>
             <button
               onClick={() => stockfishClient.init(true)}
               disabled={sfStatus === 'ready' || sfStatus === 'loading'}
@@ -439,6 +527,58 @@ export const SettingsPage: React.FC = () => {
           </div>
         </div>
       </div>
+
+      {showLogModal && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/65 p-4" onClick={() => setShowLogModal(false)}>
+          <div className="sah-card w-full max-w-2xl max-h-[80vh] flex flex-col p-4 space-y-3" onClick={(e) => e.stopPropagation()}>
+            <div className="flex items-center justify-between gap-2">
+              <h3 className="font-display text-sm font-bold uppercase tracking-wider text-[var(--ink)] flex items-center gap-1.5">
+                <Terminal size={15} /> Stockfish 19 UCI Diagnostic Log ({uciLog.length})
+              </h3>
+              <div className="flex items-center gap-1.5 text-xs">
+                <button
+                  type="button"
+                  onClick={() => {
+                    const text = uciLog.map((l) => `[${l.ts}] ${l.dir.toUpperCase()}: ${l.text}`).join('\n');
+                    navigator.clipboard?.writeText(text).catch(() => {});
+                  }}
+                  className="sah-btn px-2.5 py-1"
+                >
+                  Copy
+                </button>
+                <button type="button" onClick={() => stockfishClient.clearLog()} className="sah-btn px-2.5 py-1">
+                  Clear
+                </button>
+                <button type="button" onClick={() => setShowLogModal(false)} className="sah-btn p-1" aria-label="Close UCI log">
+                  <X size={14} />
+                </button>
+              </div>
+            </div>
+            <div className="flex-1 overflow-y-auto bg-[#1b1612] text-[#f5ebd6] rounded-[4px] border border-[var(--brass)] p-3 font-mono-num text-[11px] space-y-1">
+              {uciLog.length === 0 ? (
+                <div className="opacity-60">No UCI traffic recorded yet.</div>
+              ) : (
+                uciLog.map((entry, idx) => (
+                  <div key={`${entry.ts}-${idx}`} className="break-all leading-snug">
+                    <span className="opacity-50 mr-1.5">{entry.ts}</span>
+                    <span className={
+                      entry.dir === 'out' ? 'text-emerald-300 font-bold mr-1.5' :
+                      entry.dir === 'sys' ? 'text-amber-300 font-bold mr-1.5' :
+                      'text-sky-300 mr-1.5'
+                    }>
+                      {entry.dir === 'out' ? '»' : entry.dir === 'sys' ? '!' : '«'}
+                    </span>
+                    <span>{entry.text}</span>
+                  </div>
+                ))
+              )}
+            </div>
+            <p className="font-body text-[11px] text-[var(--ink-muted)]">
+              Running Stockfish 19 WASM (cross-platform offline). Optional native multi-threaded SF19 binaries can be added later in Sah-Installers for macOS/Windows desktop builds.
+            </p>
+          </div>
+        </div>
+      )}
 
       {/* Configurable 3-Tier Demo Switcher */}
       <section className="sah-card p-5 space-y-4">

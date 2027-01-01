@@ -5,8 +5,10 @@ import {
   classifyMove,
   cpToWinProb,
   detectOpening,
+  detectTacticalMotives,
   type AnalyzedMove,
   type GameReviewReport,
+  type WdlStats,
 } from '@sah/shared';
 import { stockfishClient, type StockfishLine } from './stockfishWorker';
 
@@ -22,6 +24,7 @@ export interface EngineEval {
   bestMoveSan: string;
   evalCp: number; // from White's perspective
   mate?: number;
+  wdl?: WdlStats;
   depth: number;
   pv: string[];
   lines?: StockfishLine[];
@@ -234,6 +237,7 @@ export async function analyzeWithStockfish(params: {
             bestMoveSan: top.pvSan[0] || '',
             evalCp: top.evalCp,
             mate: top.mate,
+            wdl: top.wdl,
             depth,
             pv: top.pvSan,
             lines,
@@ -249,6 +253,7 @@ export async function analyzeWithStockfish(params: {
       bestMoveSan: res.bestMoveSan,
       evalCp: res.evalCp,
       mate: res.mate,
+      wdl: res.wdl,
       depth: res.depth,
       pv: res.lines[0]?.pvSan ?? (res.bestMoveSan ? [res.bestMoveSan] : []),
       lines: res.lines,
@@ -309,7 +314,11 @@ export function pickBotMove(
  */
 export async function pickBotMoveAsync(
   fen: string,
-  opts: { skillLevel: number; depth: number; engineType?: 'stockfish' | 'maia' }
+  opts: {
+    skillLevel: number;
+    depth: number;
+    engineType?: 'stockfish' | 'maia';
+  }
 ): Promise<{ from: Square; to: Square; promotion?: string; san: string; source: 'stockfish-wasm' | 'local-ab' } | null> {
   const isMaia = opts.engineType === 'maia';
   const targetDepth = Math.max(1, Math.min(14, opts.depth || 6));
@@ -360,7 +369,7 @@ export async function pickBotMoveAsync(
 }
 
 /**
- * Run full post-game review returning accuracy %, phase splits, move badges, and Coach notes.
+ * Run full post-game review returning accuracy %, phase splits, move badges, motives, and Coach notes.
  * Uses real Stockfish 19 WASM when available (depth 10 per position by default, configurable)
  * for accurate blunder/brilliant detection; falls back gracefully to local alpha-beta otherwise.
  */
@@ -450,6 +459,13 @@ export async function runGameReview(
       evalAfterCp: afterEval.evalCp,
     });
 
+    const motives = detectTacticalMotives({
+      fenBefore,
+      fenAfter,
+      san: moved.san,
+      color,
+    });
+
     analyzed.push({
       ply: i + 1,
       san: moved.san,
@@ -464,6 +480,7 @@ export async function runGameReview(
       classification,
       winProbLoss: Number(winProbLoss.toFixed(2)),
       explanation,
+      motives,
       timeSpentMs: opts.moveTimesMs?.[i],
     });
 

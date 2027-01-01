@@ -1,4 +1,5 @@
 import { Chess } from 'chess.js';
+import type { WdlStats } from '@sah/shared';
 
 export type EngineStatus = 'idle' | 'loading' | 'ready' | 'error';
 
@@ -7,6 +8,7 @@ export interface StockfishLine {
   depth: number;
   evalCp: number; // Always normalized to White's perspective
   mate?: number;  // Positive = White mates in N, negative = Black mates in N
+  wdl?: WdlStats; // Always normalized to White's perspective (win + draw + loss ≈ 1000)
   pvUci: string[];
   pvSan: string[];
   nps?: number;
@@ -17,9 +19,16 @@ export interface StockfishSearchResult {
   bestMoveSan: string;
   evalCp: number;
   mate?: number;
+  wdl?: WdlStats;
   depth: number;
   lines: StockfishLine[];
   source: 'stockfish-wasm';
+}
+
+export interface UciLogEntry {
+  ts: string;
+  dir: 'in' | 'out' | 'sys';
+  text: string;
 }
 
 function uciPvToSan(fen: string, uciMoves: string[]): string[] {
@@ -42,6 +51,8 @@ function uciPvToSan(fen: string, uciMoves: string[]): string[] {
   return sans;
 }
 
+const MAX_LOG_ENTRIES = 250;
+
 /**
  * Serialized singleton UCI Web Worker wrapper around Stockfish 19 WASM
  * (`/stockfish/stockfish.js` + `/stockfish/stockfish.wasm`).
@@ -52,6 +63,9 @@ export class StockfishClient {
   private errorMessage: string | null = null;
   private initPromise: Promise<boolean> | null = null;
   private statusListeners = new Set<(s: EngineStatus) => void>();
+  private logListeners = new Set<(entries: UciLogEntry[]) => void>();
+  private uciLog: UciLogEntry[] = [];
+  private hashMb = 32;
 
   // Serial search queue (one active search at a time)
   private currentSearchId = 0;
@@ -67,6 +81,57 @@ export class StockfishClient {
     return this.errorMessage;
   }
 
+  public getHashMb(): number {
+    return this.hashMb;
+  }
+
+  public setHashMb(mb: number): void {
+    const clamped = Math.max(8, Math.min(256, Math.round(mb)));
+    if (clamped === this.hashMb) return;
+    this.hashMb = clamped;
+    if (this.worker && this.status === 'ready') {
+      this.send(`setoption name Hash value ${clamped}`);
+    }
+  }
+
+  public getLog(): UciLogEntry[] {
+    return this.uciLog.slice();
+  }
+
+  public clearLog(): void {
+    this.uciLog = [];
+    this.emitLog();
+  }
+
+  public onLog(cb: (entries: UciLogEntry[]) => void): () => void {
+    this.logListeners.add(cb);
+    cb(this.uciLog.slice());
+    return () => this.logListeners.delete(cb);
+  }
+
+  private pushLog(dir: UciLogEntry['dir'], text: string): void {
+    // Keep noisy depth=1..4 info spam trimmed only when buffer fills
+    const d = new Date();
+    const ts = `${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}:${String(d.getSeconds()).padStart(2, '0')}`;
+    this.uciLog.push({ ts, dir, text });
+    if (this.uciLog.length > MAX_LOG_ENTRIES) {
+      this.uciLog.splice(0, this.uciLog.length - MAX_LOG_ENTRIES);
+    }
+    this.emitLog();
+  }
+
+  private emitLog(): void {
+    if (this.logListeners.size === 0) return;
+    const snap = this.uciLog.slice();
+    for (const cb of this.logListeners) cb(snap);
+  }
+
+  private send(cmd: string): void {
+    if (!this.worker) return;
+    this.pushLog('out', cmd);
+    this.worker.postMessage(cmd);
+  }
+
   public onStatusChange(cb: (s: EngineStatus) => void): () => void {
     this.statusListeners.add(cb);
     cb(this.status);
@@ -78,12 +143,35 @@ export class StockfishClient {
     for (const cb of this.statusListeners) cb(s);
   }
 
+  public async restart(hashMb?: number): Promise<boolean> {
+    if (hashMb !== undefined) {
+      this.hashMb = Math.max(8, Math.min(256, Math.round(hashMb)));
+    }
+    this.stop();
+    if (this.worker) {
+      try {
+        this.worker.terminate();
+      } catch {
+        // ignore
+      }
+      this.worker = null;
+    }
+    this.initPromise = null;
+    this.busy = false;
+    this.lineHandler = null;
+    this.pendingCancel = null;
+    this.setStatus('idle');
+    this.pushLog('sys', `Restarting Stockfish 19 (Hash=${this.hashMb}MB)...`);
+    return this.init(true);
+  }
+
   public init(forceRetry = false): Promise<boolean> {
     if (this.status === 'ready') return Promise.resolve(true);
     if (this.status === 'error' && !forceRetry) return Promise.resolve(false);
     if (this.initPromise && !forceRetry) return this.initPromise;
     if (typeof window === 'undefined' || typeof Worker === 'undefined') {
       this.errorMessage = 'Web Workers are unavailable in this browser.';
+      this.pushLog('sys', this.errorMessage);
       this.setStatus('error');
       return Promise.resolve(false);
     }
@@ -98,6 +186,7 @@ export class StockfishClient {
         clearTimeout(timeout);
         if (!ok) {
           this.errorMessage = errMsg || 'Failed to initialize Stockfish 19 WASM worker.';
+          this.pushLog('sys', `ERROR: ${this.errorMessage}`);
           console.warn('[Sah Stockfish]', this.errorMessage);
           this.worker?.terminate();
           this.worker = null;
@@ -105,6 +194,7 @@ export class StockfishClient {
           this.setStatus('error');
         } else {
           this.errorMessage = null;
+          this.pushLog('sys', 'Stockfish 19 ready.');
           this.setStatus('ready');
         }
         resolve(ok);
@@ -124,12 +214,17 @@ export class StockfishClient {
           for (const raw of lines) {
             const line = raw.trim();
             if (!line) continue;
+            // Log important lines and avoid overwhelming with currmove lines
+            if (!line.startsWith('info currmove ')) {
+              this.pushLog('in', line);
+            }
             if (!settled) {
               if (line === 'uciok') {
                 uciOk = true;
-                w.postMessage('setoption name Hash value 32');
-                w.postMessage('setoption name Threads value 1');
-                w.postMessage('isready');
+                this.send(`setoption name Hash value ${this.hashMb}`);
+                this.send('setoption name Threads value 1');
+                this.send('setoption name UCI_ShowWDL value true');
+                this.send('isready');
               } else if (uciOk && line === 'readyok') {
                 done(true);
               }
@@ -144,7 +239,7 @@ export class StockfishClient {
         w.onmessageerror = () => {
           done(false, 'Worker message deserialization error.');
         };
-        w.postMessage('uci');
+        this.send('uci');
       } catch (e) {
         done(false, e instanceof Error ? e.message : String(e));
       }
@@ -156,13 +251,13 @@ export class StockfishClient {
   public stop(): void {
     this.currentSearchId += 1;
     if (this.worker && this.busy) {
-      this.worker.postMessage('stop');
+      this.send('stop');
     }
     this.pendingCancel?.();
   }
 
   /**
-   * Run a UCI search on a FEN with optional MultiPV streaming updates.
+   * Run a UCI search on a FEN with optional MultiPV streaming updates and WDL stats.
    * Automatically cancels any previous active search.
    */
   public async search(params: {
@@ -170,9 +265,13 @@ export class StockfishClient {
     depth?: number;
     movetimeMs?: number;
     multiPv?: number;
+    hashMb?: number;
     skillLevel?: number;
     onUpdate?: (lines: StockfishLine[], depth: number) => void;
   }): Promise<StockfishSearchResult | null> {
+    if (params.hashMb !== undefined) {
+      this.setHashMb(params.hashMb);
+    }
     const ok = await this.init();
     if (!ok || !this.worker) return null;
 
@@ -186,7 +285,7 @@ export class StockfishClient {
     const worker = this.worker;
     const fenTurn = params.fen.split(' ')[1] === 'b' ? 'b' : 'w';
     const sideSign = fenTurn === 'w' ? 1 : -1;
-    const multiPv = Math.max(1, Math.min(4, params.multiPv ?? 1));
+    const multiPv = Math.max(1, Math.min(5, params.multiPv ?? 1));
     const skillLevel = Math.max(0, Math.min(20, params.skillLevel ?? 20));
     const linesMap = new Map<number, StockfishLine>();
     let bestDepth = 0;
@@ -223,6 +322,7 @@ export class StockfishClient {
           const mpvMatch = line.match(/\bmultipv (\d+)/);
           const cpMatch = line.match(/\bscore cp (-?\d+)/);
           const mateMatch = line.match(/\bscore mate (-?\d+)/);
+          const wdlMatch = line.match(/\bwdl (\d+) (\d+) (\d+)/);
           const npsMatch = line.match(/\bnps (\d+)/);
           const pvIdx = line.indexOf(' pv ');
           if (!depthMatch || pvIdx === -1) return;
@@ -239,6 +339,15 @@ export class StockfishClient {
             evalCp = Number(cpMatch[1]) * sideSign;
           }
 
+          let wdl: WdlStats | undefined;
+          if (wdlMatch) {
+            const w = Number(wdlMatch[1]);
+            const d = Number(wdlMatch[2]);
+            const l = Number(wdlMatch[3]);
+            // Normalize to White's perspective
+            wdl = fenTurn === 'w' ? { win: w, draw: d, loss: l } : { win: l, draw: d, loss: w };
+          }
+
           if (depth >= bestDepth) bestDepth = depth;
           const existing = linesMap.get(multipv);
           if (!existing || depth >= existing.depth) {
@@ -247,6 +356,7 @@ export class StockfishClient {
               depth,
               evalCp,
               mate,
+              wdl,
               pvUci,
               pvSan: uciPvToSan(params.fen, pvUci),
               nps: npsMatch ? Number(npsMatch[1]) : undefined,
@@ -274,6 +384,7 @@ export class StockfishClient {
             bestMoveSan,
             evalCp: top?.evalCp ?? 0,
             mate: top?.mate,
+            wdl: top?.wdl,
             depth: top?.depth ?? bestDepth,
             lines: ordered,
             source: 'stockfish-wasm',
@@ -281,14 +392,14 @@ export class StockfishClient {
         }
       };
 
-      worker.postMessage(`setoption name Skill Level value ${skillLevel}`);
-      worker.postMessage(`setoption name MultiPV value ${multiPv}`);
-      worker.postMessage(`position fen ${params.fen}`);
+      this.send(`setoption name Skill Level value ${skillLevel}`);
+      this.send(`setoption name MultiPV value ${multiPv}`);
+      this.send(`position fen ${params.fen}`);
 
-      if (params.movetimeMs) {
-        worker.postMessage(`go movetime ${Math.round(params.movetimeMs)}`);
+      if (params.movetimeMs && params.movetimeMs > 0) {
+        this.send(`go movetime ${Math.round(params.movetimeMs)}`);
       } else {
-        worker.postMessage(`go depth ${Math.max(1, Math.min(22, params.depth ?? 12))}`);
+        this.send(`go depth ${Math.max(1, Math.min(24, params.depth ?? 12))}`);
       }
     });
   }

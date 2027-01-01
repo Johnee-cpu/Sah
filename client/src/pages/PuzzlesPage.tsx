@@ -9,7 +9,36 @@ import { apiFetch } from '../lib/api';
 import { useApp } from '../lib/store';
 import { getPack } from '../lib/i18n';
 import { playChessSound } from '../lib/audio';
+import { triggerHaptic } from '../lib/haptics';
+import { loadOfflineStats, recordOfflinePuzzleAttempt } from '../lib/offlineArchive';
 import { formatMoveForSpeech, speakQueued, waitForSpeechIdle } from '../lib/voice';
+
+type DifficultyFilter = 'all' | 'easy' | 'medium' | 'hard';
+interface MissedPuzzleEntry {
+  id: string;
+  missedAt: number;
+  intervalMs: number;
+  dueAt: number;
+}
+
+const MISSED_KEY = 'sah_missed_puzzles';
+function loadMissedQueue(): MissedPuzzleEntry[] {
+  try {
+    const raw = localStorage.getItem(MISSED_KEY);
+    if (!raw) return [];
+    const parsed = JSON.parse(raw);
+    return Array.isArray(parsed) ? parsed : [];
+  } catch {
+    return [];
+  }
+}
+function saveMissedQueue(entries: MissedPuzzleEntry[]): void {
+  try {
+    localStorage.setItem(MISSED_KEY, JSON.stringify(entries.slice(0, 120)));
+  } catch {
+    // ignore
+  }
+}
 
 const LICHESS_PUZZLES: PuzzleItem[] = (() => {
   const raw = lichessPuzzlesRaw as PuzzleItem[];
@@ -31,7 +60,7 @@ const LICHESS_PUZZLES: PuzzleItem[] = (() => {
   return valid.length ? valid : BUNDLED_PUZZLES;
 })();
 
-type PuzzleMode = 'rated' | 'daily' | 'rush3' | 'rush5' | 'survival' | 'storm' | 'streak' | 'battle';
+type PuzzleMode = 'rated' | 'daily' | 'rush3' | 'rush5' | 'survival' | 'storm' | 'streak' | 'battle' | 'retry';
 
 export const PuzzlesPage: React.FC = () => {
   const { user, settings, effectiveTier, openInAnalyze, setActiveTab } = useApp();
@@ -39,6 +68,9 @@ export const PuzzlesPage: React.FC = () => {
   const [puzzles, setPuzzles] = useState<PuzzleItem[]>(LICHESS_PUZZLES);
   const [mode, setMode] = useState<PuzzleMode>('rated');
   const [theme, setTheme] = useState('all');
+  const [difficulty, setDifficulty] = useState<DifficultyFilter>('all');
+  const [missedQueue, setMissedQueue] = useState<MissedPuzzleEntry[]>(() => loadMissedQueue());
+  const [offlinePuzzleRating, setOfflinePuzzleRating] = useState<number>(() => loadOfflineStats().puzzleRating);
   const [index, setIndex] = useState(0);
   const [stepIdx, setStepIdx] = useState(1);
   const [chess, setChess] = useState<Chess>(() => new Chess(LICHESS_PUZZLES[0].fen));
@@ -78,12 +110,46 @@ export const PuzzlesPage: React.FC = () => {
     });
   }, []);
 
+  const recordMissed = useCallback((id: string) => {
+    setMissedQueue((prev) => {
+      const existing = prev.find((e) => e.id === id);
+      const nextInterval = existing ? Math.min(7 * 86_400_000, Math.round(existing.intervalMs * 0.5)) : 10 * 60_000;
+      const entry: MissedPuzzleEntry = {
+        id,
+        missedAt: Date.now(),
+        intervalMs: Math.max(60_000, nextInterval),
+        dueAt: Date.now() + 60_000,
+      };
+      const next = [entry, ...prev.filter((e) => e.id !== id)];
+      saveMissedQueue(next);
+      return next;
+    });
+  }, []);
+
+  const markMissedSolved = useCallback((id: string) => {
+    setMissedQueue((prev) => {
+      const next = prev.filter((e) => e.id !== id);
+      saveMissedQueue(next);
+      return next;
+    });
+  }, []);
+
+  const filterCatalog = useCallback((th: string, diff: DifficultyFilter) => {
+    return LICHESS_PUZZLES.filter((p) => {
+      if (th !== 'all' && !p.themes.includes(th)) return false;
+      if (diff === 'easy' && p.rating >= 1100) return false;
+      if (diff === 'medium' && (p.rating < 1100 || p.rating > 1650)) return false;
+      if (diff === 'hard' && p.rating <= 1650) return false;
+      return true;
+    });
+  }, []);
+
   useEffect(() => {
-    const filtered =
-      theme === 'all' ? LICHESS_PUZZLES : LICHESS_PUZZLES.filter((p) => p.themes.includes(theme));
+    if (mode === 'retry') return;
+    const filtered = filterCatalog(theme, difficulty);
     setPuzzles(filtered.length ? filtered : LICHESS_PUZZLES);
     setIndex(0);
-  }, [theme]);
+  }, [theme, difficulty, mode, filterCatalog]);
 
   const currentPuzzle = puzzles[index % puzzles.length] ?? LICHESS_PUZZLES[0];
 
@@ -213,9 +279,17 @@ export const PuzzlesPage: React.FC = () => {
       setIndex(Math.floor(Math.random() * puzzles.length));
       setTimeLeftSec(null);
       setSessionActive(true);
+    } else if (m === 'retry') {
+      const ids = new Set(missedQueue.map((e) => e.id));
+      const queueItems = LICHESS_PUZZLES.filter((p) => ids.has(p.id));
+      setPuzzles(queueItems.length ? queueItems : LICHESS_PUZZLES);
+      setIndex(0);
+      setTimeLeftSec(null);
+      setSessionActive(false);
     } else {
-      setPuzzles(theme === 'all' ? LICHESS_PUZZLES : LICHESS_PUZZLES.filter((p) => p.themes.includes(theme)));
-      setIndex(Math.floor(Math.random() * puzzles.length));
+      const filtered = filterCatalog(theme, difficulty);
+      setPuzzles(filtered.length ? filtered : LICHESS_PUZZLES);
+      setIndex(Math.floor(Math.random() * Math.max(1, filtered.length)));
       setTimeLeftSec(null);
       setSessionActive(false);
     }
@@ -231,8 +305,11 @@ export const PuzzlesPage: React.FC = () => {
   const resignPuzzle = () => {
     if (feedback === 'solved' || feedback === 'resigned') return;
     playChessSound('end', settings.soundEnabled);
+    triggerHaptic('error', settings.hapticsEnabled);
     setFeedback('resigned');
     setShowHint(true);
+    recordMissed(currentPuzzle.id);
+    setOfflinePuzzleRating(recordOfflinePuzzleAttempt(false, currentPuzzle.rating).puzzleRating);
     if (sessionActive) {
       setSessionActive(false);
       apiFetch('/api/puzzles/highscore', {
@@ -266,6 +343,7 @@ export const PuzzlesPage: React.FC = () => {
     if (match) {
       setChess(c);
       playChessSound(c.isCheckmate() ? 'end' : 'move', settings.soundEnabled);
+      triggerHaptic(c.isCheckmate() ? 'success' : 'move', settings.hapticsEnabled);
       if (settings.spokenMovesEnabled) {
         const spoken = formatMoveForSpeech(legal, settings.language, c.turn(), c.inCheck(), c.isCheckmate(), c.isDraw(), false);
         void speakQueued(spoken, settings.language, true, settings.speechRate);
@@ -273,6 +351,9 @@ export const PuzzlesPage: React.FC = () => {
       const nextStep = stepIdx + 1;
       if (nextStep >= currentPuzzle.moves.length || c.isCheckmate()) {
         setFeedback('solved');
+        triggerHaptic('success', settings.hapticsEnabled);
+        markMissedSolved(currentPuzzle.id);
+        setOfflinePuzzleRating(recordOfflinePuzzleAttempt(true, currentPuzzle.rating).puzzleRating);
         setScore((s) => {
           const next = s + 1;
           if (mode === 'rush3') updateRushBest(next);
@@ -316,6 +397,9 @@ export const PuzzlesPage: React.FC = () => {
     }
 
     playChessSound('error', settings.soundEnabled);
+    triggerHaptic('error', settings.hapticsEnabled);
+    recordMissed(currentPuzzle.id);
+    setOfflinePuzzleRating(recordOfflinePuzzleAttempt(false, currentPuzzle.rating).puzzleRating);
     setFeedback('wrong');
     if (mode === 'streak') {
       setSessionActive(false);
@@ -464,12 +548,10 @@ export const PuzzlesPage: React.FC = () => {
                   {chess.turn() === 'w' ? t.common.white : t.common.black} {t.play.toMove} • {t.common.rating} <span className="sah-clock font-bold text-[var(--ink)]">{currentPuzzle.rating}</span>
                 </p>
               </div>
-              {user && (
-                <div className="text-right text-xs px-2.5 py-1.5 rounded-[4px] bg-[var(--parchment-alt)] border border-[var(--brass)]">
-                  <div className="font-display text-[10px] uppercase tracking-wider text-[var(--ink-muted)]">{t.puzzles.yourPuzzle}</div>
-                  <div className="sah-clock font-bold text-sm text-[var(--ink)]">{user.ratings.puzzle}</div>
-                </div>
-              )}
+              <div className="text-right text-xs px-2.5 py-1.5 rounded-[4px] bg-[var(--parchment-alt)] border border-[var(--brass)]">
+                <div className="font-display text-[10px] uppercase tracking-wider text-[var(--ink-muted)]">{user ? t.puzzles.yourPuzzle : 'Local Rating'}</div>
+                <div className="sah-clock font-bold text-sm text-[var(--ink)]">{user ? user.ratings.puzzle : offlinePuzzleRating}</div>
+              </div>
             </div>
 
             {feedback === 'solved' && (
@@ -546,6 +628,42 @@ export const PuzzlesPage: React.FC = () => {
                   <Flag size={14} /> {t.common.resign}
                 </button>
               )}
+            </div>
+
+            <div className="pt-3 border-t border-[var(--border-subtle)] space-y-2">
+              <div className="flex items-center justify-between gap-2">
+                <div className="font-display text-xs font-bold uppercase tracking-wider text-[var(--ink-muted)]">Difficulty</div>
+                <button
+                  type="button"
+                  onClick={() => startMode(mode === 'retry' ? 'rated' : 'retry')}
+                  disabled={missedQueue.length === 0 && mode !== 'retry'}
+                  className={`px-2 py-0.5 text-[10px] ${mode === 'retry' ? 'sah-btn-active' : 'sah-btn'}`}
+                >
+                  Retry Missed ({missedQueue.length})
+                </button>
+              </div>
+              <div className="flex flex-wrap gap-1.5">
+                {([
+                  { id: 'all' as const, label: 'All' },
+                  { id: 'easy' as const, label: 'Easy <1100' },
+                  { id: 'medium' as const, label: 'Med 1100–1650' },
+                  { id: 'hard' as const, label: 'Hard >1650' },
+                ]).map((d) => (
+                  <button
+                    key={d.id}
+                    type="button"
+                    onClick={() => {
+                      if (mode === 'retry') setMode('rated');
+                      setDifficulty(d.id);
+                    }}
+                    className={`px-2.5 py-1 text-[11px] cursor-pointer ${
+                      difficulty === d.id && mode !== 'retry' ? 'sah-btn-active' : 'sah-btn'
+                    }`}
+                  >
+                    {d.label}
+                  </button>
+                ))}
+              </div>
             </div>
 
             <div className="pt-3 border-t border-[var(--border-subtle)] space-y-2">

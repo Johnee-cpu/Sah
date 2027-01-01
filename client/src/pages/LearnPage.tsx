@@ -1,6 +1,6 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import { Chess, type Square } from 'chess.js';
-import { BookOpen, Compass, Crosshair, GraduationCap, Lightbulb, Play, Plus, RotateCw, Search, Shuffle, Target, CheckCircle2, Sparkles } from 'lucide-react';
+import { BookOpen, Compass, Crosshair, GraduationCap, Lightbulb, Play, Plus, RotateCw, Search, Shuffle, Swords, Target, CheckCircle2, Sparkles, Trophy, Users } from 'lucide-react';
 import {
   BUNDLED_LESSONS,
   BUNDLED_OPENINGS,
@@ -20,6 +20,14 @@ import { apiFetch } from '../lib/api';
 import { getPack } from '../lib/i18n';
 import { useApp } from '../lib/store';
 import { playChessSound } from '../lib/audio';
+import { triggerHaptic } from '../lib/haptics';
+import { useBoardShortcuts } from '../lib/useBoardShortcuts';
+import {
+  FEATURED_PLAYERS,
+  fetchChessComRecentGames,
+  fetchLichessRecentGames,
+  type ExternalGameSummary,
+} from '../lib/externalPlayers';
 
 type LearnSubTab = 'lessons' | 'trainer' | 'studies' | 'explorer' | 'coords' | 'endgames';
 
@@ -139,7 +147,7 @@ const OPENING_FAMILIES: Array<'All' | OpeningFamily> = ['All', 'Sicilian', '1.e4
 const QUICK_LETTERS = ['All', 'A', 'B', 'C', 'D', 'E', 'F', 'G', 'H', 'I', 'J', 'K', 'L', 'M', 'N', 'O', 'P', 'Q', 'R', 'S', 'T', 'V', 'Y', 'Z'];
 
 export const LearnPage: React.FC = () => {
-  const { user, settings, openInAnalyze, setShowAuthModal } = useApp();
+  const { user, settings, openInAnalyze, openInPlay, pendingStudy, clearPendingStudy, setShowAuthModal } = useApp();
   const t = getPack(settings.language);
   const [sub, setSub] = useState<LearnSubTab>('trainer');
 
@@ -197,6 +205,18 @@ export const LearnPage: React.FC = () => {
   const [newChapterTitle, setNewChapterTitle] = useState('');
   const [chapterNotes, setChapterNotes] = useState(SEEDED_STUDIES[0]?.chapters[0]?.notes || '');
   const [studyMsg, setStudyMsg] = useState('');
+  const [studyOrient, setStudyOrient] = useState<'w' | 'b'>('w');
+  const [guessMode, setGuessMode] = useState(false);
+  const [guessHits, setGuessHits] = useState(0);
+  const [guessAttempts, setGuessAttempts] = useState(0);
+  const [guessMsg, setGuessMsg] = useState('');
+
+  // Modern Players Browser state (Chess.com + Lichess)
+  const [proSource, setProSource] = useState<'chesscom' | 'lichess'>('chesscom');
+  const [proUsername, setProUsername] = useState('MagnusCarlsen');
+  const [proGames, setProGames] = useState<ExternalGameSummary[]>([]);
+  const [proLoading, setProLoading] = useState(false);
+  const [proError, setProError] = useState('');
 
   // Opening Explorer state
   const [expChess, setExpChess] = useState(() => new Chess());
@@ -228,10 +248,19 @@ export const LearnPage: React.FC = () => {
   // Coordinates Trainer state
   const [coordTarget, setCoordTarget] = useState('e4');
   const [coordScore, setCoordScore] = useState(0);
+  const [coordAttempts, setCoordAttempts] = useState(0);
+  const [coordDuration, setCoordDuration] = useState<30 | 60>(30);
   const [coordTime, setCoordTime] = useState(30);
+  const [coordShowCoords, setCoordShowCoords] = useState(false);
   const [coordActive, setCoordActive] = useState(false);
   const [coordOrient, setCoordOrient] = useState<'w' | 'b'>('w');
   const [coordFlash, setCoordFlash] = useState<Record<string, string>>({});
+  const [coordBest30, setCoordBest30] = useState<number>(() => {
+    try { return Number(localStorage.getItem('sah_coord_best_30') || '0') || 0; } catch { return 0; }
+  });
+  const [coordBest60, setCoordBest60] = useState<number>(() => {
+    try { return Number(localStorage.getItem('sah_coord_best_60') || '0') || 0; } catch { return 0; }
+  });
 
   const currentCourse = BUNDLED_LESSONS[courseIdx];
   const currentStep = currentCourse.steps[stepIdx];
@@ -364,6 +393,64 @@ export const LearnPage: React.FC = () => {
     if (sub === 'studies') loadStudies();
   }, [sub]);
 
+  // Load study/PGN sent from Buffer Drawer or Lichess Live TV
+  useEffect(() => {
+    if (!pendingStudy) return;
+    const pgnText = pendingStudy.pgn || '';
+    const startFen = pendingStudy.fen || STANDARD_FEN;
+    const studyId = `ext-${Date.now()}`;
+    const imported: StudyItem = {
+      id: studyId,
+      title: pendingStudy.title,
+      description: 'Imported from Buffer / Live TV',
+      ownerId: user?.id || 'local',
+      ownerName: user?.displayName || 'You',
+      isPublic: false,
+      tags: ['imported'],
+      chapters: [
+        {
+          id: `${studyId}-ch1`,
+          studyId,
+          title: 'Main Line',
+          fen: startFen,
+          pgn: pgnText,
+          notes: pendingStudy.notes || '',
+          order: 0,
+        },
+      ],
+      createdAt: new Date().toISOString(),
+      updatedAt: new Date().toISOString(),
+    };
+    setStudies((prev) => [imported, ...prev]);
+    setActiveStudy(imported);
+    setActiveChapterIdx(0);
+    setStudyPly(0);
+    setChapterNotes(pendingStudy.notes || '');
+    setGuessMode(false);
+    setSub('studies');
+    clearPendingStudy();
+  }, [pendingStudy, clearPendingStudy, user]);
+
+  const loadProPlayerGames = async (source: 'chesscom' | 'lichess', username: string) => {
+    setProSource(source);
+    setProUsername(username);
+    setProLoading(true);
+    setProError('');
+    try {
+      const games =
+        source === 'chesscom'
+          ? await fetchChessComRecentGames(username, 12)
+          : await fetchLichessRecentGames(username, 12);
+      setProGames(games);
+      if (games.length === 0) setProError('No recent games found for this player.');
+    } catch (err) {
+      setProGames([]);
+      setProError(err instanceof Error ? err.message : 'Failed to fetch games.');
+    } finally {
+      setProLoading(false);
+    }
+  };
+
   useEffect(() => {
     if (sub !== 'explorer' || !liveSync) return;
     const fen = expChess.fen();
@@ -392,17 +479,35 @@ export const LearnPage: React.FC = () => {
     return () => clearTimeout(timer);
   }, [sub, liveSync, expChess, expMoves]);
 
-  // Coords timer
+  // Coords timer + persist best score per duration
   useEffect(() => {
     if (!coordActive) return;
     if (coordTime <= 0) {
       setCoordActive(false);
       playChessSound('end', settings.soundEnabled);
+      triggerHaptic('success', settings.hapticsEnabled);
+      if (coordDuration === 30) {
+        setCoordBest30((prev) => {
+          if (coordScore > prev) {
+            try { localStorage.setItem('sah_coord_best_30', String(coordScore)); } catch { /* ignore */ }
+            return coordScore;
+          }
+          return prev;
+        });
+      } else {
+        setCoordBest60((prev) => {
+          if (coordScore > prev) {
+            try { localStorage.setItem('sah_coord_best_60', String(coordScore)); } catch { /* ignore */ }
+            return coordScore;
+          }
+          return prev;
+        });
+      }
       return;
     }
     const id = setInterval(() => setCoordTime((t) => Math.max(0, t - 1)), 1000);
     return () => clearInterval(id);
-  }, [coordActive, coordTime, settings.soundEnabled]);
+  }, [coordActive, coordTime, coordDuration, coordScore, settings.soundEnabled, settings.hapticsEnabled]);
 
   const randomSquare = () => {
     const f = 'abcdefgh'[Math.floor(Math.random() * 8)];
@@ -478,6 +583,37 @@ export const LearnPage: React.FC = () => {
     }
     return c.fen();
   }, [activeChapter, activeChapterMoves, studyPly]);
+
+  useBoardShortcuts({
+    enabled: sub === 'studies',
+    onPrev: () => { setStudyPly((p) => Math.max(0, p - 1)); setGuessMsg(''); },
+    onNext: () => { setStudyPly((p) => Math.min(activeChapterMoves.length, p + 1)); setGuessMsg(''); },
+    onStart: () => { setStudyPly(0); setGuessMsg(''); },
+    onEnd: () => { setStudyPly(activeChapterMoves.length); setGuessMsg(''); },
+    onFlip: () => setStudyOrient((o) => (o === 'w' ? 'b' : 'w')),
+  });
+
+  const handleStudyGuessMove = (mv: { from: Square; to: Square; promotion?: string }) => {
+    if (!guessMode) return false;
+    const expectedSan = activeChapterMoves[studyPly];
+    if (!expectedSan) return false;
+    const c = new Chess(activeChapterFen);
+    const played = c.move({ from: mv.from, to: mv.to, promotion: mv.promotion || 'q' });
+    if (!played) return false;
+    setGuessAttempts((a) => a + 1);
+    if (played.san === expectedSan) {
+      setGuessHits((h) => h + 1);
+      setStudyPly((p) => p + 1);
+      setGuessMsg(`✓ Exact GM move: ${expectedSan}!`);
+      playChessSound('check', settings.soundEnabled);
+      triggerHaptic('success', settings.hapticsEnabled);
+      return true;
+    }
+    setGuessMsg(`✕ Played ${played.san} — try finding the master's move!`);
+    playChessSound('error', settings.soundEnabled);
+    triggerHaptic('error', settings.hapticsEnabled);
+    return false;
+  };
   const importPgnOrLichess = () => {
     const raw = pgnImportText.trim();
     if (!raw) return;
@@ -931,6 +1067,128 @@ export const LearnPage: React.FC = () => {
               </button>
             </div>
 
+            {/* Modern Pro Players Browser (Chess.com + Lichess API) */}
+            <div className="sah-card p-4 space-y-2.5 text-xs">
+              <div className="flex items-center justify-between gap-2">
+                <div className="font-display text-[11px] font-bold uppercase tracking-wider text-[var(--ink-muted)] flex items-center gap-1.5">
+                  <Users size={13} /> Pro Games Browser
+                </div>
+                <div className="flex gap-1">
+                  <button
+                    type="button"
+                    onClick={() => setProSource('chesscom')}
+                    className={`px-2 py-0.5 text-[10px] ${proSource === 'chesscom' ? 'sah-btn-active' : 'sah-btn'}`}
+                  >
+                    Chess.com
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setProSource('lichess')}
+                    className={`px-2 py-0.5 text-[10px] ${proSource === 'lichess' ? 'sah-btn-active' : 'sah-btn'}`}
+                  >
+                    Lichess
+                  </button>
+                </div>
+              </div>
+              <div className="flex flex-wrap gap-1">
+                {FEATURED_PLAYERS.map((p) => {
+                  const handle = proSource === 'chesscom' ? p.chessCom : p.lichess;
+                  if (!handle) return null;
+                  return (
+                    <button
+                      key={p.name}
+                      type="button"
+                      onClick={() => void loadProPlayerGames(proSource, handle)}
+                      className={`px-2 py-0.5 text-[10px] rounded-[3px] border cursor-pointer ${
+                        proUsername === handle
+                          ? 'bg-[var(--forest)] text-[#F5EBD6] border-[var(--brass-bright)]'
+                          : 'bg-[var(--parchment-alt)] text-[var(--ink)] border-[var(--brass)]/60 hover:bg-[var(--card-hover)]'
+                      }`}
+                    >
+                      {p.name.split(' ').slice(-1)[0]}
+                    </button>
+                  );
+                })}
+              </div>
+              <form
+                onSubmit={(e) => {
+                  e.preventDefault();
+                  void loadProPlayerGames(proSource, proUsername);
+                }}
+                className="flex gap-1.5"
+              >
+                <input
+                  value={proUsername}
+                  onChange={(e) => setProUsername(e.target.value)}
+                  placeholder="Username…"
+                  className="sah-input flex-1 px-2 py-1 text-xs"
+                />
+                <button type="submit" disabled={proLoading} className="sah-btn-active px-2.5 py-1">
+                  {proLoading ? '…' : 'Load'}
+                </button>
+              </form>
+              {proError && <div className="text-[11px] text-[var(--danger)]">{proError}</div>}
+              {proGames.length > 0 && (
+                <div className="space-y-1.5 max-h-52 overflow-y-auto pr-0.5">
+                  {proGames.map((g) => (
+                    <div key={g.id} className="p-2 rounded-[4px] bg-[var(--parchment-alt)] border border-[var(--brass)]/60 space-y-1">
+                      <div className="flex items-center justify-between gap-1 text-[10px]">
+                        <span className="font-bold truncate text-[var(--ink)]">{g.white} vs {g.black}</span>
+                        <span className="sah-clock shrink-0 text-[var(--forest)]">{g.result}</span>
+                      </div>
+                      <div className="flex items-center justify-between gap-1 text-[10px] text-[var(--ink-muted)]">
+                        <span>{g.date || g.timeControl || g.source}</span>
+                        <div className="flex gap-1">
+                          <button
+                            type="button"
+                            onClick={() => {
+                              const studyId = `pro-${Date.now()}`;
+                              const imported: StudyItem = {
+                                id: studyId,
+                                title: `${g.white} vs ${g.black}`,
+                                description: `${g.source === 'chesscom' ? 'Chess.com' : 'Lichess'} • ${g.date || ''} • ${g.result}`,
+                                ownerId: g.source,
+                                ownerName: g.source === 'chesscom' ? 'Chess.com' : 'Lichess',
+                                isPublic: false,
+                                tags: ['pro-game', g.source],
+                                chapters: [{ id: `${studyId}-ch1`, studyId, title: 'Main Game', fen: STANDARD_FEN, pgn: g.pgn, notes: g.url || '', order: 0 }],
+                                createdAt: new Date().toISOString(),
+                                updatedAt: new Date().toISOString(),
+                              };
+                              setStudies((prev) => [imported, ...prev]);
+                              setActiveStudy(imported);
+                              setActiveChapterIdx(0);
+                              setStudyPly(0);
+                              setGuessMode(false);
+                              setChapterNotes(g.url || '');
+                            }}
+                            className="sah-btn px-1.5 py-0.5 text-[9px]"
+                          >
+                            Study
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => {
+                              try {
+                                const c = new Chess();
+                                c.loadPgn(g.pgn);
+                                openInAnalyze({ initialFen: c.header()?.FEN ?? undefined, moves: c.history(), whiteName: g.white, blackName: g.black });
+                              } catch {
+                                setProError('Could not parse PGN for Analyze.');
+                              }
+                            }}
+                            className="sah-btn px-1.5 py-0.5 text-[9px]"
+                          >
+                            Analyze
+                          </button>
+                        </div>
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              )}
+            </div>
+
             <div className="space-y-2 max-h-96 overflow-y-auto pr-1">
               {studies.map((s) => (
                 <button
@@ -939,6 +1197,10 @@ export const LearnPage: React.FC = () => {
                     setActiveStudy(s);
                     setActiveChapterIdx(0);
                     setStudyPly(0);
+                    setGuessMode(false);
+                    setGuessHits(0);
+                    setGuessAttempts(0);
+                    setGuessMsg('');
                     setChapterNotes(s.chapters[0]?.notes || '');
                   }}
                   className={`sah-card w-full p-4 text-left cursor-pointer hover:bg-[var(--card-hover)] ${
@@ -960,11 +1222,38 @@ export const LearnPage: React.FC = () => {
                     <h2 className="font-display font-bold text-lg text-[var(--ink)]">{activeStudy.title}</h2>
                     <p className="font-body text-xs text-[var(--ink-muted)]">{activeChapter.title}</p>
                   </div>
-                  <div className="flex flex-wrap gap-2 text-xs">
+                  <div className="flex flex-wrap gap-1.5 text-xs">
+                    {activeStudy.tags.includes('master-classic') && (
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setGuessMode((v) => !v);
+                          setGuessMsg('');
+                        }}
+                        className={`px-2.5 py-1 flex items-center gap-1 ${guessMode ? 'sah-btn-active' : 'sah-btn'}`}
+                      >
+                        <Trophy size={12} /> {guessMode ? 'Guess: ON' : 'Guess Move'}
+                      </button>
+                    )}
+                    <button
+                      type="button"
+                      onClick={() => openInPlay({ initialFen: activeChapterFen, orientation: studyOrient })}
+                      className="sah-btn px-2.5 py-1 flex items-center gap-1"
+                    >
+                      <Swords size={12} /> Play Here
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setStudyOrient((o) => (o === 'w' ? 'b' : 'w'))}
+                      className="sah-btn px-2 py-1 flex items-center gap-1"
+                      title="Flip (F)"
+                    >
+                      <RotateCw size={12} />
+                    </button>
                     {activeStudy.chapters.map((ch, idx) => (
                       <button
                         key={ch.id}
-                        onClick={() => { setActiveChapterIdx(idx); setStudyPly(0); setChapterNotes(ch.notes || ''); }}
+                        onClick={() => { setActiveChapterIdx(idx); setStudyPly(0); setGuessMsg(''); setChapterNotes(ch.notes || ''); }}
                         className={`px-2.5 py-1 rounded-[4px] border cursor-pointer ${
                           idx === activeChapterIdx ? 'sah-btn-active' : 'sah-btn'
                         }`}
@@ -975,21 +1264,46 @@ export const LearnPage: React.FC = () => {
                   </div>
                 </div>
 
+                {guessMode && (
+                  <div className="px-3 py-2 rounded-[4px] bg-[var(--parchment-alt)] border border-[var(--brass)] flex flex-wrap items-center justify-between gap-2 text-xs">
+                    <span className="font-body text-[var(--ink)]">
+                      {guessMsg || 'Play the master’s next move directly on the board!'}
+                    </span>
+                    <div className="flex items-center gap-2 font-mono-num">
+                      <span>Score: <strong>{guessHits}/{guessAttempts}</strong> ({guessAttempts > 0 ? Math.round((guessHits / guessAttempts) * 100) : 0}%)</span>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          if (activeChapterMoves[studyPly]) {
+                            setGuessMsg(`Reveal: ${activeChapterMoves[studyPly]}`);
+                          }
+                        }}
+                        className="sah-btn px-2 py-0.5 text-[10px]"
+                      >
+                        Reveal
+                      </button>
+                    </div>
+                  </div>
+                )}
+
                 <div className="grid grid-cols-1 md:grid-cols-2 gap-4 items-start">
                   <ChessBoard
                     fen={activeChapterFen}
-                    interactive={false}
+                    orientation={studyOrient}
+                    interactive={guessMode}
+                    onMove={guessMode ? handleStudyGuessMove : undefined}
                     palette={settings.boardPalette}
                     pieceSet={settings.pieceSet}
                     showCoordinates={settings.showCoordinates}
+                    showLegalMoves={guessMode && settings.showLegalMoves}
                   />
                   <div className="space-y-3 text-xs">
                     <div>
                       <div className="font-display font-semibold text-[var(--ink-muted)] mb-1 flex items-center justify-between">
-                        <span>PGN (click moves to step)</span>
+                        <span>{guessMode ? 'PGN (future moves hidden)' : 'PGN (click moves to step)'}</span>
                         <button
                           type="button"
-                          onClick={() => setStudyPly(0)}
+                          onClick={() => { setStudyPly(0); setGuessMsg(''); }}
                           className="text-[10px] underline text-[var(--forest)] cursor-pointer"
                         >
                           Start
@@ -999,20 +1313,22 @@ export const LearnPage: React.FC = () => {
                         {activeChapterMoves.length === 0 ? (
                           <span>—</span>
                         ) : (
-                          activeChapterMoves.map((san, idx) => (
-                            <button
-                              key={`${idx}-${san}`}
-                              type="button"
-                              onClick={() => setStudyPly(idx + 1)}
-                              className={`px-1.5 py-0.5 rounded-[3px] cursor-pointer ${
-                                studyPly === idx + 1
-                                  ? 'bg-[var(--forest)] text-[#F5EBD6] font-bold'
-                                  : 'hover:bg-[var(--card-hover)] text-[var(--ink)]'
-                              }`}
-                            >
-                              {idx % 2 === 0 ? `${Math.floor(idx / 2) + 1}. ` : ''}{san}
-                            </button>
-                          ))
+                          activeChapterMoves
+                            .filter((_, idx) => !guessMode || idx < studyPly)
+                            .map((san, idx) => (
+                              <button
+                                key={`${idx}-${san}`}
+                                type="button"
+                                onClick={() => setStudyPly(idx + 1)}
+                                className={`px-1.5 py-0.5 rounded-[3px] cursor-pointer ${
+                                  studyPly === idx + 1
+                                    ? 'bg-[var(--forest)] text-[#F5EBD6] font-bold'
+                                    : 'hover:bg-[var(--card-hover)] text-[var(--ink)]'
+                                }`}
+                              >
+                                {idx % 2 === 0 ? `${Math.floor(idx / 2) + 1}. ` : ''}{san}
+                              </button>
+                            ))
                         )}
                       </div>
                     </div>
@@ -1275,18 +1591,21 @@ export const LearnPage: React.FC = () => {
             <ChessBoard
               fen={STANDARD_FEN}
               orientation={coordOrient}
-              showCoordinates={false}
+              showCoordinates={coordShowCoords}
               highlightSquares={coordFlash}
               onSquareClick={(sq) => {
                 if (!coordActive) return;
+                setCoordAttempts((a) => a + 1);
                 if (sq === coordTarget) {
                   setCoordScore((s) => s + 1);
                   setCoordFlash({ [sq]: 'rgba(16,185,129,0.55)' });
                   playChessSound('move', settings.soundEnabled);
+                  triggerHaptic('move', settings.hapticsEnabled);
                   setCoordTarget(randomSquare());
                 } else {
                   setCoordFlash({ [sq]: 'rgba(239,68,68,0.55)' });
                   playChessSound('error', settings.soundEnabled);
+                  triggerHaptic('error', settings.hapticsEnabled);
                 }
                 setTimeout(() => setCoordFlash({}), 220);
               }}
@@ -1295,35 +1614,75 @@ export const LearnPage: React.FC = () => {
             />
           </div>
           <div className="lg:col-span-6 sah-card p-6 space-y-4">
-            <h2 className="text-xl font-bold">Coordinates &amp; Vision Trainer</h2>
-            <p className="text-sm text-[var(--fg-muted)]">Click the requested square as quickly as possible before the 30-second clock expires.</p>
-            <div className="p-6 rounded-2xl bg-[var(--bg-elev)] border border-[var(--border)] text-center space-y-1">
-              <div className="text-xs uppercase text-[var(--fg-muted)]">Find Square</div>
-              <div className="font-mono-num text-5xl font-extrabold text-[var(--accent)]">
+            <div className="flex items-center justify-between gap-2 flex-wrap">
+              <h2 className="font-display text-xl font-bold text-[var(--ink)]">Coordinates &amp; Vision Trainer</h2>
+              <div className="flex gap-1 text-xs">
+                {([30, 60] as const).map((sec) => (
+                  <button
+                    key={sec}
+                    type="button"
+                    onClick={() => {
+                      setCoordDuration(sec);
+                      if (!coordActive) setCoordTime(sec);
+                    }}
+                    className={`px-2.5 py-1 ${coordDuration === sec ? 'sah-btn-active' : 'sah-btn'}`}
+                  >
+                    {sec}s
+                  </button>
+                ))}
+              </div>
+            </div>
+            <p className="font-body text-sm text-[var(--ink-muted)]">Click the requested square as quickly as possible before the {coordDuration}-second clock expires.</p>
+            <div className="p-6 rounded-[4px] bg-[var(--parchment-alt)] border-[1.5px] border-[var(--brass)] text-center space-y-1">
+              <div className="font-display text-xs uppercase text-[var(--ink-muted)]">Find Square</div>
+              <div className="sah-clock text-5xl font-extrabold text-[var(--forest)]">
                 {coordActive ? coordTarget : '—'}
               </div>
             </div>
-            <div className="flex items-center justify-between text-sm font-mono-num">
-              <span>Score: <strong>{coordScore}</strong></span>
-              <span>Time: <strong>{coordTime}s</strong></span>
+            <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 text-center text-xs font-mono-num">
+              <div className="p-2 rounded-[4px] bg-[var(--parchment-alt)] border border-[var(--brass)]/60">
+                <div className="text-[10px] text-[var(--ink-muted)]">Score</div>
+                <div className="text-base font-bold text-[var(--ink)]">{coordScore}</div>
+              </div>
+              <div className="p-2 rounded-[4px] bg-[var(--parchment-alt)] border border-[var(--brass)]/60">
+                <div className="text-[10px] text-[var(--ink-muted)]">Accuracy</div>
+                <div className="text-base font-bold text-[var(--ink)]">
+                  {coordAttempts > 0 ? `${Math.round((coordScore / coordAttempts) * 100)}%` : '—'}
+                </div>
+              </div>
+              <div className="p-2 rounded-[4px] bg-[var(--parchment-alt)] border border-[var(--brass)]/60">
+                <div className="text-[10px] text-[var(--ink-muted)]">Time</div>
+                <div className="text-base font-bold text-[var(--ink)]">{coordTime}s</div>
+              </div>
+              <div className="p-2 rounded-[4px] bg-[var(--parchment-alt)] border border-[var(--brass)]/60">
+                <div className="text-[10px] text-[var(--ink-muted)]">Best ({coordDuration}s)</div>
+                <div className="text-base font-bold text-[var(--forest)]">{coordDuration === 30 ? coordBest30 : coordBest60}</div>
+              </div>
             </div>
-            <div className="flex gap-2">
+            <div className="flex flex-wrap gap-2">
               <button
                 onClick={() => {
                   setCoordScore(0);
-                  setCoordTime(30);
+                  setCoordAttempts(0);
+                  setCoordTime(coordDuration);
                   setCoordTarget(randomSquare());
                   setCoordActive(true);
                 }}
-                className="sah-btn-primary px-5 py-2.5 text-sm"
+                className="sah-btn-active px-5 py-2.5 text-sm"
               >
-                {coordActive ? 'Restart' : 'Start 30s Sprint'}
+                {coordActive ? 'Restart' : `Start ${coordDuration}s Sprint`}
               </button>
               <button
                 onClick={() => setCoordOrient((o) => (o === 'w' ? 'b' : 'w'))}
-                className="sah-btn-ghost px-4 py-2.5 text-sm"
+                className="sah-btn px-4 py-2.5 text-sm"
               >
                 Side: {coordOrient === 'w' ? 'White' : 'Black'}
+              </button>
+              <button
+                onClick={() => setCoordShowCoords((v) => !v)}
+                className={`px-4 py-2.5 text-sm ${coordShowCoords ? 'sah-btn-active' : 'sah-btn'}`}
+              >
+                Labels: {coordShowCoords ? 'Shown' : 'Hidden'}
               </button>
             </div>
           </div>

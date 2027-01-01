@@ -1,5 +1,6 @@
 import React, { useEffect, useState } from 'react';
 import {
+  Clipboard,
   EyeOff,
   GraduationCap,
   LogOut,
@@ -15,6 +16,7 @@ import type { WoodThemeId } from '@sah/shared';
 import { AppProvider, useApp, type TabId } from './lib/store';
 import { getPack } from './lib/i18n';
 import { AuthModal } from './components/AuthModal';
+import { BufferDrawer } from './components/BufferDrawer';
 import { AppAuthHandoffPage } from './components/AppAuthHandoffPage';
 import { SplashScreen } from './components/SplashScreen';
 import { TierBadge } from './components/TierBadge';
@@ -51,11 +53,16 @@ const AppShell: React.FC = () => {
     settings,
     updateSettings,
     setShowAuthModal,
+    setBufferOpen,
     showSplash,
     dismissSplash,
   } = useApp();
 
   const [sfStatus, setSfStatus] = useState<EngineStatus>(stockfishClient.getStatus());
+
+  useEffect(() => {
+    stockfishClient.setHashMb(settings.engineHashMb || 32);
+  }, [settings.engineHashMb]);
 
   useEffect(() => {
     if (appAuthSession) return;
@@ -186,6 +193,14 @@ const AppShell: React.FC = () => {
                 </button>
               );
             })}
+            <button
+              type="button"
+              onClick={() => setBufferOpen(true)}
+              className="w-full flex items-center gap-3 px-3 py-2.5 rounded-[4px] font-display text-xs transition cursor-pointer border-[1.5px] bg-transparent border-transparent text-[var(--text-muted-wood)] hover:text-[var(--text-on-wood)] hover:border-[var(--brass)]/40"
+            >
+              <Clipboard size={16} />
+              PGN / FEN Buffer
+            </button>
           </nav>
         </div>
 
@@ -240,6 +255,7 @@ const AppShell: React.FC = () => {
             </span>
           </button>
           <div className="flex items-center gap-1.5">
+            <button onClick={() => setBufferOpen(true)} className="p-2 rounded-[4px] text-[var(--text-muted-wood)] hover:text-[var(--text-on-wood)]" aria-label="PGN/FEN Buffer" title="PGN/FEN Buffer"><Clipboard size={18} /></button>
             <button onClick={() => setActiveTab('community')} className="p-2 rounded-[4px] text-[var(--text-muted-wood)] hover:text-[var(--text-on-wood)]" aria-label={t.nav.community}><Users size={18} /></button>
             <button onClick={() => setActiveTab('settings')} className="p-2 rounded-[4px] text-[var(--text-muted-wood)] hover:text-[var(--text-on-wood)]" aria-label={t.nav.settings}><Settings size={18} /></button>
             {!user && (
@@ -294,6 +310,7 @@ const AppShell: React.FC = () => {
       </div>
 
       <AuthModal />
+      <BufferDrawer />
     </div>
   );
 };

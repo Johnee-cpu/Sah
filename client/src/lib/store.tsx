@@ -24,6 +24,7 @@ export interface AppSettings {
   moveInput: MoveInputMode;
   premoves: boolean;
   soundEnabled: boolean;
+  hapticsEnabled: boolean;
   showCoordinates: boolean;
   showLegalMoves: boolean;
   zenMode: boolean;
@@ -33,6 +34,10 @@ export interface AppSettings {
   spokenMovesEnabled: boolean;
   speechRate: number;
   moveSpeechPauseMs: number;
+  engineDepth: number;
+  engineMovetimeMs: number;
+  engineHashMb: number;
+  engineMultiPv: number;
 }
 
 const DEFAULT_SETTINGS: AppSettings = {
@@ -43,6 +48,7 @@ const DEFAULT_SETTINGS: AppSettings = {
   moveInput: 'both',
   premoves: true,
   soundEnabled: true,
+  hapticsEnabled: true,
   showCoordinates: true,
   showLegalMoves: true,
   zenMode: false,
@@ -52,12 +58,29 @@ const DEFAULT_SETTINGS: AppSettings = {
   spokenMovesEnabled: false,
   speechRate: 0.9,
   moveSpeechPauseMs: 1400,
+  engineDepth: 14,
+  engineMovetimeMs: 0,
+  engineHashMb: 32,
+  engineMultiPv: 3,
 };
 
 interface DailyUsageState {
   gameReviews: number;
   puzzleRush: number;
   puzzleBattle: number;
+}
+
+export interface PendingPlayPayload {
+  initialFen: string;
+  variant?: 'standard' | 'chess960';
+  orientation?: 'w' | 'b';
+}
+
+export interface PendingStudyPayload {
+  title: string;
+  pgn?: string;
+  fen?: string;
+  notes?: string;
 }
 
 interface AppContextValue {
@@ -76,6 +99,14 @@ interface AppContextValue {
   pendingAnalysis: { initialFen?: string; moves?: string[]; whiteName?: string; blackName?: string } | null;
   openInAnalyze: (payload: { initialFen?: string; moves?: string[]; whiteName?: string; blackName?: string }) => void;
   clearPendingAnalysis: () => void;
+  pendingPlay: PendingPlayPayload | null;
+  openInPlay: (payload: PendingPlayPayload) => void;
+  clearPendingPlay: () => void;
+  pendingStudy: PendingStudyPayload | null;
+  openInStudy: (payload: PendingStudyPayload) => void;
+  clearPendingStudy: () => void;
+  bufferOpen: boolean;
+  setBufferOpen: (v: boolean) => void;
   liveSpectateId: string | null;
   setLiveSpectateId: (id: string | null) => void;
   showAuthModal: boolean;
@@ -99,6 +130,9 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     return saved === 'plus' || saved === 'pro' ? saved : 'free';
   });
   const [pendingAnalysis, setPendingAnalysis] = useState<AppContextValue['pendingAnalysis']>(null);
+  const [pendingPlay, setPendingPlay] = useState<PendingPlayPayload | null>(null);
+  const [pendingStudy, setPendingStudy] = useState<PendingStudyPayload | null>(null);
+  const [bufferOpen, setBufferOpen] = useState(false);
   const [liveSpectateId, setLiveSpectateId] = useState<string | null>(null);
   const [showAuthModal, setShowAuthModal] = useState(false);
 
@@ -257,6 +291,20 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
 
   const clearPendingAnalysis = useCallback(() => setPendingAnalysis(null), []);
 
+  const openInPlay = useCallback((payload: PendingPlayPayload) => {
+    setPendingPlay(payload);
+    setActiveTab('play');
+  }, []);
+
+  const clearPendingPlay = useCallback(() => setPendingPlay(null), []);
+
+  const openInStudy = useCallback((payload: PendingStudyPayload) => {
+    setPendingStudy(payload);
+    setActiveTab('learn');
+  }, []);
+
+  const clearPendingStudy = useCallback(() => setPendingStudy(null), []);
+
   const effectiveTier: TierId = user ? user.tier : demoTierOverride;
 
   return (
@@ -277,6 +325,14 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
         pendingAnalysis,
         openInAnalyze,
         clearPendingAnalysis,
+        pendingPlay,
+        openInPlay,
+        clearPendingPlay,
+        pendingStudy,
+        openInStudy,
+        clearPendingStudy,
+        bufferOpen,
+        setBufferOpen,
         liveSpectateId,
         setLiveSpectateId,
         showAuthModal,

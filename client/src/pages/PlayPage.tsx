@@ -47,7 +47,10 @@ import { getPack } from '../lib/i18n';
 import { getClientToken, getSocket } from '../lib/socket';
 import { apiFetch } from '../lib/api';
 import { playChessSound } from '../lib/audio';
+import { triggerHaptic } from '../lib/haptics';
+import { recordOfflineGameResult, saveOfflineGame } from '../lib/offlineArchive';
 import { analyzePositionLocal, pickBotMove, pickBotMoveAsync } from '../lib/engine';
+import { detectTacticalMotives, type TacticalMotive } from '@sah/shared';
 import {
   ContinuousVoiceController,
   cancelSpeech,
@@ -111,10 +114,11 @@ interface BlunderAlert {
   winProbLoss: number;
   fenBefore: string;
   movesBefore: string[];
+  motives?: TacticalMotive[];
 }
 
 export const PlayPage: React.FC = () => {
-  const { user, settings, effectiveTier, openInAnalyze, setActiveTab } = useApp();
+  const { user, settings, effectiveTier, openInAnalyze, setActiveTab, pendingPlay, clearPendingPlay } = useApp();
   const t = getPack(settings.language);
 
   const [mode, setMode] = useState<PlayMode>('hub');
@@ -202,6 +206,7 @@ export const PlayPage: React.FC = () => {
   const movesRef = useRef<string[]>([]);
   const premovesRef = useRef<Array<{ from: Square; to: Square; promotion?: string }>>([]);
   const soundEnabledRef = useRef(settings.soundEnabled);
+  const hapticsEnabledRef = useRef(settings.hapticsEnabled);
   const spokenEnabledRef = useRef(settings.spokenMovesEnabled);
   const languageRef = useRef(settings.language);
   const speechRateRef = useRef(settings.speechRate);
@@ -216,6 +221,7 @@ export const PlayPage: React.FC = () => {
   movesRef.current = moves;
   premovesRef.current = premoves;
   soundEnabledRef.current = settings.soundEnabled;
+  hapticsEnabledRef.current = settings.hapticsEnabled;
   spokenEnabledRef.current = settings.spokenMovesEnabled;
   languageRef.current = settings.language;
   speechRateRef.current = settings.speechRate;
@@ -223,6 +229,32 @@ export const PlayPage: React.FC = () => {
   challengeCodeRef.current = challengeCode;
   onlineGameIdRef.current = onlineGame?.id ?? null;
   modeRef.current = mode;
+
+  // Launch Bot play directly from a FEN sent by Analyze, Studies, or Buffer Drawer
+  useEffect(() => {
+    if (!pendingPlay) return;
+    try {
+      const c = new Chess(pendingPlay.initialFen);
+      const is960 = pendingPlay.variant === 'chess960';
+      setSelectedVariant(is960 ? 'chess960' : 'standard');
+      setInitialFen(pendingPlay.initialFen);
+      setChess(c);
+      setMoves([]);
+      setMoveTimes([]);
+      setLastMove(null);
+      setPremoves([]);
+      setGameOver(null);
+      setBlunderAlert(null);
+      setPlayerColor(pendingPlay.orientation ?? (c.turn() === 'b' ? 'b' : 'w'));
+      setMode('bot');
+      setBotPanelOpen(false);
+      setStatusText('Playing from custom position');
+    } catch {
+      // ignore invalid FEN
+    } finally {
+      clearPendingPlay();
+    }
+  }, [pendingPlay, clearPendingPlay]);
 
   // Clean up continuous voice controller on unmount or leaving active game
   useEffect(() => {
@@ -528,20 +560,61 @@ export const PlayPage: React.FC = () => {
     (c: Chess, result: '1-0' | '0-1' | '1/2-1/2', reason: string, updatedMoves: string[]) => {
       setGameOver({ result, reason });
       playChessSound('end', soundEnabledRef.current);
+      triggerHaptic(result === '1/2-1/2' ? 'move' : 'success', hapticsEnabledRef.current);
       if (mode === 'bot' && !useCustomLevel) {
         const userWon = (result === '1-0' && playerColor === 'w') || (result === '0-1' && playerColor === 'b');
         if (result !== '1/2-1/2') {
           setBotQuip(userWon ? selectedBot.quips.lose[0] : selectedBot.quips.win[0]);
         }
       }
+      if (mode === 'bot') {
+        const outcome: 'win' | 'draw' | 'loss' =
+          result === '1/2-1/2' ? 'draw' :
+          (result === '1-0' && playerColor === 'w') || (result === '0-1' && playerColor === 'b') ? 'win' : 'loss';
+        recordOfflineGameResult(outcome);
+      }
+
+      const nowIso = new Date().toISOString();
+      const whiteName = mode === 'bot' ? (playerColor === 'w' ? user?.username ?? 'You' : (useCustomLevel ? `Stockfish Lvl ${customLevel}` : selectedBot.name)) : 'White';
+      const blackName = mode === 'bot' ? (playerColor === 'b' ? user?.username ?? 'You' : (useCustomLevel ? `Stockfish Lvl ${customLevel}` : selectedBot.name)) : 'Black';
+      const whiteRating = mode === 'bot' ? (playerColor === 'w' ? user?.ratings.rapid ?? 1500 : selectedBot.rating) : 1500;
+      const blackRating = mode === 'bot' ? (playerColor === 'b' ? user?.ratings.rapid ?? 1500 : selectedBot.rating) : 1500;
+
+      // Always persist offline (IndexedDB + localStorage fallback) across Web/Desktop/iOS/Android
+      void saveOfflineGame({
+        id: `offline-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+        whiteId: user?.id ?? null,
+        blackId: null,
+        whiteName,
+        blackName,
+        whiteRating,
+        blackRating,
+        variant: selectedVariant,
+        timeClass: selectedTc.timeClass,
+        timeControl: selectedTc.label,
+        initialFen,
+        pgn: c.pgn(),
+        moves: updatedMoves,
+        moveTimesMs: moveTimes,
+        result,
+        termination: reason,
+        rated: false,
+        status: 'finished',
+        whiteClockMs: whiteMs,
+        blackClockMs: blackMs,
+        turn: c.turn(),
+        createdAt: nowIso,
+        updatedAt: nowIso,
+      });
+
       // Best-effort save to backend archive
       apiFetch('/api/games', {
         method: 'POST',
         body: JSON.stringify({
-          whiteName: mode === 'bot' ? (playerColor === 'w' ? user?.username ?? 'You' : selectedBot.name) : 'White',
-          blackName: mode === 'bot' ? (playerColor === 'b' ? user?.username ?? 'You' : selectedBot.name) : 'Black',
-          whiteRating: mode === 'bot' ? (playerColor === 'w' ? user?.ratings.rapid ?? 1500 : selectedBot.rating) : 1500,
-          blackRating: mode === 'bot' ? (playerColor === 'b' ? user?.ratings.rapid ?? 1500 : selectedBot.rating) : 1500,
+          whiteName,
+          blackName,
+          whiteRating,
+          blackRating,
           variant: selectedVariant,
           timeClass: selectedTc.timeClass,
           timeControl: selectedTc.label,
@@ -554,7 +627,7 @@ export const PlayPage: React.FC = () => {
         }),
       }).catch(() => {});
     },
-    [mode, useCustomLevel, playerColor, selectedBot, user, selectedVariant, selectedTc, initialFen, moveTimes]
+    [mode, useCustomLevel, customLevel, playerColor, selectedBot, user, selectedVariant, selectedTc, initialFen, moveTimes, whiteMs, blackMs]
   );
   const finishLocalGameRef = useRef(finishLocalGame);
   finishLocalGameRef.current = finishLocalGame;
@@ -576,17 +649,17 @@ export const PlayPage: React.FC = () => {
     setBotThinking(true);
     const fenSnapshot = chess.fen();
 
-    const cfg = useCustomLevel
-      ? {
-          skillLevel: STOCKFISH_LEVELS[customLevel - 1]?.skillLevel ?? 6,
-          depth: STOCKFISH_LEVELS[customLevel - 1]?.depth ?? 3,
-          engineType: 'stockfish' as const,
-        }
-      : {
-          skillLevel: selectedBot.skillLevel,
-          depth: selectedBot.depth,
-          engineType: selectedBot.engineType,
-        };
+      const cfg = useCustomLevel
+        ? {
+            skillLevel: STOCKFISH_LEVELS[customLevel - 1]?.skillLevel ?? 6,
+            depth: STOCKFISH_LEVELS[customLevel - 1]?.depth ?? 3,
+            engineType: 'stockfish' as const,
+          }
+        : {
+            skillLevel: selectedBot.skillLevel,
+            depth: selectedBot.depth,
+            engineType: selectedBot.engineType,
+          };
 
     const timer = setTimeout(async () => {
       // Compute bot move while player's spoken move may still be playing
@@ -629,6 +702,10 @@ export const PlayPage: React.FC = () => {
       playChessSound(
         next.inCheck() ? 'check' : m.captured ? 'capture' : m.san.startsWith('O-O') ? 'castle' : 'move',
         soundEnabledRef.current
+      );
+      triggerHaptic(
+        next.inCheck() ? 'check' : m.captured ? 'capture' : 'move',
+        hapticsEnabledRef.current
       );
 
       // Speak bot's move aloud clearly
@@ -726,6 +803,10 @@ export const PlayPage: React.FC = () => {
               ? 'castle'
               : 'move';
     playChessSound(moveSound, settings.soundEnabled);
+    triggerHaptic(
+      next.inCheck() ? 'check' : res.captured ? 'capture' : 'move',
+      settings.hapticsEnabled
+    );
 
     // Speak every played move aloud (tap, drag, keyboard, typed, or voice) without interrupting previous speech
     const playerSpoken = formatMoveForSpeech(
@@ -770,6 +851,12 @@ export const PlayPage: React.FC = () => {
           if (winProbLoss >= 12 || cpDrop >= 180) {
             const isBlunder = winProbLoss >= 20 || cpDrop >= 300;
             const blunderBestSan = evalBefore.bestMoveSan || bestUci;
+            const motives = detectTacticalMotives({
+              fenBefore,
+              fenAfter,
+              san: playedSan,
+              color: moveColor,
+            });
             setBlunderAlert({
               severity: isBlunder ? 'blunder' : 'mistake',
               playedSan,
@@ -782,8 +869,10 @@ export const PlayPage: React.FC = () => {
               winProbLoss: Math.round(winProbLoss),
               fenBefore,
               movesBefore,
+              motives,
             });
             playChessSound('error', soundOn);
+            triggerHaptic('error', hapticsEnabledRef.current);
             if (blunderBestSan && spokenEnabled) {
               void speakQueued(`${blunderLabel} ${blunderBestSan}.`, lang, true, rate);
             }
@@ -1348,11 +1437,25 @@ export const PlayPage: React.FC = () => {
             >
               <div className="flex items-center gap-2 min-w-0">
                 <AlertTriangle size={16} className={blunderAlert.severity === 'blunder' ? 'text-red-400 shrink-0' : 'text-amber-400 shrink-0'} />
-                <div className="leading-snug">
-                  <strong className="uppercase">{blunderAlert.severity}!</strong>{' '}
-                  <span className="font-mono-num">{blunderAlert.playedSan}</span> {t.play.blunderDropped} {blunderAlert.winProbLoss}%
-                  {blunderAlert.bestSan && (
-                    <> · {t.play.blunderBestWas} <strong className="font-mono-num text-emerald-300">{blunderAlert.bestSan}</strong>.</>
+                <div className="leading-snug space-y-1">
+                  <div>
+                    <strong className="uppercase">{blunderAlert.severity}!</strong>{' '}
+                    <span className="font-mono-num">{blunderAlert.playedSan}</span> {t.play.blunderDropped} {blunderAlert.winProbLoss}%
+                    {blunderAlert.bestSan && (
+                      <> · {t.play.blunderBestWas} <strong className="font-mono-num text-emerald-300">{blunderAlert.bestSan}</strong>.</>
+                    )}
+                  </div>
+                  {blunderAlert.motives && blunderAlert.motives.length > 0 && (
+                    <div className="flex flex-wrap gap-1">
+                      {blunderAlert.motives.map((m) => (
+                        <span
+                          key={m}
+                          className="px-1.5 py-0.5 rounded-[3px] font-display text-[9px] uppercase tracking-wider bg-black/30 border border-[var(--brass)]/50 text-[#F5EBD6]"
+                        >
+                          {m.replace('-', ' ')}
+                        </span>
+                      ))}
+                    </div>
                   )}
                 </div>
               </div>

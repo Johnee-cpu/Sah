@@ -330,6 +330,13 @@ export const ChessBoard: React.FC<ChessBoardProps> = ({
       const target = getSquareFromPoint(e.clientX, e.clientY);
       const from = rightDragFrom.current;
       rightDragFrom.current = null;
+      const arrowColor = e.shiftKey
+        ? '#10b981'
+        : e.ctrlKey || e.metaKey
+          ? '#ef4444'
+          : e.altKey
+            ? '#3b82f6'
+            : '#eab308';
       if (target) {
         if (target === from) {
           setUserHighlights((prev) => {
@@ -342,7 +349,7 @@ export const ChessBoard: React.FC<ChessBoardProps> = ({
           setUserArrows((prev) => {
             const idx = prev.findIndex((a) => a.from === from && a.to === target);
             if (idx >= 0) return prev.filter((_, i) => i !== idx);
-            return [...prev, { from, to: target, color: '#eab308' }];
+            return [...prev, { from, to: target, color: arrowColor }];
           });
         }
       }

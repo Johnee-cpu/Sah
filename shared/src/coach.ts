@@ -1,4 +1,4 @@
-import type { MoveClassification, AnalyzedMove, GameReviewReport } from './types.js';
+import type { MoveClassification, AnalyzedMove, GameReviewReport, TacticalMotive } from './types.js';
 import { Chess } from 'chess.js';
 
 /** Convert centipawns (from White's perspective) to winning probability 0..100 (Lichess logistic curve). */
@@ -59,6 +59,105 @@ function countMaterial(fen: string, color: 'w' | 'b'): number {
     }
   }
   return total;
+}
+
+/**
+ * Inspect the position after a move and detect concrete tactical/positional motives
+ * for Coach badges and live blunder warnings.
+ */
+export function detectTacticalMotives(params: {
+  fenBefore: string;
+  fenAfter: string;
+  san: string;
+  color: 'w' | 'b';
+}): TacticalMotive[] {
+  const { fenBefore, fenAfter, san, color } = params;
+  const motives: TacticalMotive[] = [];
+  const oppColor = color === 'w' ? 'b' : 'w';
+
+  const matDiffBefore = countMaterial(fenBefore, color) - countMaterial(fenBefore, oppColor);
+  const matDiffAfter = countMaterial(fenAfter, color) - countMaterial(fenAfter, oppColor);
+  if (Math.abs(matDiffAfter - matDiffBefore) >= 1) {
+    motives.push('material');
+  }
+
+  let chessAfter: Chess | null = null;
+  try {
+    chessAfter = new Chess(fenAfter);
+  } catch {
+    chessAfter = null;
+  }
+
+  if (chessAfter) {
+    // Hanging piece: any own non-king piece attacked by opponent with zero defenders
+    const files = ['a', 'b', 'c', 'd', 'e', 'f', 'g', 'h'];
+    const board = chessAfter.board();
+    let foundHanging = false;
+    let foundPassed = false;
+    for (let r = 0; r < 8; r++) {
+      for (let f = 0; f < 8; f++) {
+        const piece = board[r][f];
+        if (!piece || piece.color !== color) continue;
+        const sq = `${files[f]}${8 - r}` as Parameters<Chess['isAttacked']>[0];
+        if (piece.type !== 'k' && piece.type !== 'p' && !foundHanging) {
+          if (chessAfter.isAttacked(sq, oppColor) && !chessAfter.isAttacked(sq, color)) {
+            motives.push('hanging');
+            foundHanging = true;
+          }
+        }
+        // Passed pawn check (rank 5-7 for white, 2-4 for black)
+        if (piece.type === 'p' && !foundPassed) {
+          const rank = 8 - r;
+          const advanced = color === 'w' ? rank >= 5 : rank <= 4;
+          if (advanced) {
+            let blocked = false;
+            const step = color === 'w' ? -1 : 1;
+            for (let rr = r + step; rr >= 0 && rr < 8; rr += step) {
+              for (let df = -1; df <= 1; df++) {
+                const ff = f + df;
+                if (ff < 0 || ff > 7) continue;
+                const p2 = board[rr][ff];
+                if (p2 && p2.color === oppColor && p2.type === 'p') {
+                  blocked = true;
+                  break;
+                }
+              }
+              if (blocked) break;
+            }
+            if (!blocked) {
+              motives.push('passed-pawn');
+              foundPassed = true;
+            }
+          }
+        }
+      }
+    }
+
+    // King safety: check, castling, or king off back rank early
+    if (san.includes('+') || san.includes('#') || san === 'O-O' || san === 'O-O-O' || chessAfter.inCheck()) {
+      motives.push('king-safety');
+    } else {
+      const matTotal = countMaterial(fenAfter, 'w') + countMaterial(fenAfter, 'b');
+      if (matTotal >= 34) {
+        const kingSq = board.flat().find((p) => p && p.color === color && p.type === 'k')?.square;
+        if (kingSq) {
+          const kingRank = Number(kingSq[1]);
+          const exposed = color === 'w' ? kingRank >= 3 : kingRank <= 6;
+          if (exposed) motives.push('king-safety');
+        }
+      }
+    }
+  }
+
+  // Center control
+  const destMatch = san.match(/([a-h][1-8])[+#]?$/);
+  if (destMatch && ['d4', 'e4', 'd5', 'e5', 'c4', 'f4', 'c5', 'f5'].includes(destMatch[1])) {
+    if (['d4', 'e4', 'd5', 'e5'].includes(destMatch[1])) {
+      motives.push('center');
+    }
+  }
+
+  return Array.from(new Set(motives));
 }
 
 /** Generate concise, human-friendly plain-English Coach explanations. */

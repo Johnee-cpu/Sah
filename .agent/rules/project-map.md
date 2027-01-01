@@ -35,3 +35,4 @@ Always read this instead of scanning folders with `ls`/`rg`.
 ## User Preferences
 - Always include a 1-line **Recommended model** tag before the next action.
 - Proactively remind the user when a conversation is getting long/compacted and it's time to start a new chat.
+- Keep large optional datasets out of `client/public/` unless explicitly approved after flagging mobile bundle size.

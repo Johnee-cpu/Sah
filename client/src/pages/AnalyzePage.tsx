@@ -7,10 +7,13 @@ import {
   Download,
   Film,
   Microscope,
+  Pause,
   Play,
-  RotateCcw,
   RotateCw,
+  SkipBack,
+  SkipForward,
   Sparkles,
+  Swords,
   Upload,
 } from 'lucide-react';
 import {
@@ -21,6 +24,7 @@ import {
   type GameRecord,
   type GameReviewReport,
   type MoveClassification,
+  type TacticalMotive,
 } from '@sah/shared';
 import { ChessBoard } from '../components/ChessBoard';
 import { EvalBar } from '../components/EvalBar';
@@ -28,10 +32,20 @@ import { TierBadge } from '../components/TierBadge';
 import { analyzePositionLocal, runGameReview, type EngineEval } from '../lib/engine';
 import { stockfishClient, type EngineStatus } from '../lib/stockfishWorker';
 import { exportTextFile, recordGameReplayWebm, renderGameSnapshotPng } from '../lib/pgnGif';
+import { loadOfflineGames, mergeGameArchives } from '../lib/offlineArchive';
+import { useBoardShortcuts } from '../lib/useBoardShortcuts';
 import { apiFetch } from '../lib/api';
 import { useApp } from '../lib/store';
 import { getPack } from '../lib/i18n';
 import { formatMoveForSpeech, speakImmediate } from '../lib/voice';
+
+const MOTIVE_LABELS: Record<TacticalMotive, string> = {
+  hanging: 'Hanging Piece',
+  'king-safety': 'King Safety',
+  'passed-pawn': 'Passed Pawn',
+  center: 'Center',
+  material: 'Material',
+};
 
 const BADGE_COLORS: Record<MoveClassification, { label: string; color: string }> = {
   brilliant: { label: '!!', color: '#22d3ee' },
@@ -47,7 +61,7 @@ const BADGE_COLORS: Record<MoveClassification, { label: string; color: string }>
 };
 
 export const AnalyzePage: React.FC = () => {
-  const { settings, effectiveTier, pendingAnalysis, clearPendingAnalysis, setActiveTab } = useApp();
+  const { settings, effectiveTier, pendingAnalysis, clearPendingAnalysis, openInPlay, setActiveTab } = useApp();
   const t = getPack(settings.language);
 
   const [initialFen, setInitialFen] = useState(STANDARD_FEN);
@@ -58,10 +72,12 @@ export const AnalyzePage: React.FC = () => {
   const [fenInput, setFenInput] = useState(STANDARD_FEN);
   const [showImport, setShowImport] = useState(false);
   const [recentGames, setRecentGames] = useState<GameRecord[]>([]);
+  const [autoPlay, setAutoPlay] = useState(false);
+  const [showHintArrow, setShowHintArrow] = useState(true);
 
   // Live Stockfish 19 engine eval & Review report
   const [engineOn, setEngineOn] = useState(true);
-  const [targetDepth, setTargetDepth] = useState<number>(14);
+  const [targetDepth, setTargetDepth] = useState<number>(settings.engineDepth || 14);
   const [sfStatus, setSfStatus] = useState<EngineStatus>(stockfishClient.getStatus());
   const [liveEval, setLiveEval] = useState<EngineEval | null>(null);
   const [searching, setSearching] = useState(false);
@@ -74,47 +90,65 @@ export const AnalyzePage: React.FC = () => {
   const prevPlyRef = useRef<number>(0);
 
   useEffect(() => stockfishClient.onStatusChange(setSfStatus), []);
+  useEffect(() => {
+    setTargetDepth(settings.engineDepth || 14);
+  }, [settings.engineDepth]);
 
-  // Load pending game passed from Play / Puzzles / Learn / Watch
+  // Load pending game passed from Play / Puzzles / Learn / Watch / Buffer
   useEffect(() => {
     if (!pendingAnalysis) return;
     setInitialFen(pendingAnalysis.initialFen || STANDARD_FEN);
     setMoves(pendingAnalysis.moves || []);
     setPly((pendingAnalysis.moves || []).length);
     setReport(null);
+    setAutoPlay(false);
     clearPendingAnalysis();
   }, [pendingAnalysis, clearPendingAnalysis]);
 
+  // Merge backend archive + offline IndexedDB/localStorage archive
   useEffect(() => {
-    apiFetch<{ games: GameRecord[] }>('/api/games?limit=10')
-      .then((d) => setRecentGames(d.games))
-      .catch(() => {});
+    let active = true;
+    Promise.all([
+      apiFetch<{ games: GameRecord[] }>('/api/games?limit=15').then((d) => d.games).catch(() => [] as GameRecord[]),
+      loadOfflineGames(30),
+    ]).then(([remote, local]) => {
+      if (active) setRecentGames(mergeGameArchives(remote, local, 30));
+    });
+    return () => {
+      active = false;
+    };
   }, []);
 
-  // Keyboard arrow navigation without ever scrolling the page
+  // Auto-play replay loop
   useEffect(() => {
-    const onKey = (e: KeyboardEvent) => {
-      const target = e.target as HTMLElement | null;
-      if (target && (target.tagName === 'INPUT' || target.tagName === 'TEXTAREA' || target.tagName === 'SELECT')) {
-        return;
-      }
-      if (e.key === 'ArrowLeft') {
-        e.preventDefault();
-        setPly((p) => Math.max(0, p - 1));
-      } else if (e.key === 'ArrowRight') {
-        e.preventDefault();
-        setPly((p) => Math.min(moves.length, p + 1));
-      } else if (e.key === 'Home') {
-        e.preventDefault();
+    if (!autoPlay) return;
+    if (ply >= moves.length) {
+      setAutoPlay(false);
+      return;
+    }
+    const id = setTimeout(() => {
+      setPly((p) => Math.min(moves.length, p + 1));
+    }, 950);
+    return () => clearTimeout(id);
+  }, [autoPlay, ply, moves.length]);
+
+  useBoardShortcuts({
+    onPrev: () => { setAutoPlay(false); setPly((p) => Math.max(0, p - 1)); },
+    onNext: () => { setAutoPlay(false); setPly((p) => Math.min(moves.length, p + 1)); },
+    onStart: () => { setAutoPlay(false); setPly(0); },
+    onEnd: () => { setAutoPlay(false); setPly(moves.length); },
+    onFlip: () => setOrientation((o) => (o === 'w' ? 'b' : 'w')),
+    onHint: () => setShowHintArrow((v) => !v),
+    onTogglePlay: () => {
+      if (moves.length === 0) return;
+      if (ply >= moves.length) {
         setPly(0);
-      } else if (e.key === 'End') {
-        e.preventDefault();
-        setPly(moves.length);
+        setAutoPlay(true);
+      } else {
+        setAutoPlay((v) => !v);
       }
-    };
-    window.addEventListener('keydown', onKey);
-    return () => window.removeEventListener('keydown', onKey);
-  }, [moves.length]);
+    },
+  });
 
   const { currentChess, lastMove, lastVerboseMove } = useMemo(() => {
     const c = new Chess(initialFen);
@@ -178,8 +212,10 @@ export const AnalyzePage: React.FC = () => {
     stockfishClient
       .search({
         fen: currentFen,
-        depth: targetDepth,
-        multiPv: 3,
+        depth: settings.engineMovetimeMs > 0 ? undefined : targetDepth,
+        movetimeMs: settings.engineMovetimeMs > 0 ? settings.engineMovetimeMs : undefined,
+        hashMb: settings.engineHashMb || 32,
+        multiPv: settings.engineMultiPv || 3,
         skillLevel: 20,
         onUpdate: (lines, depth) => {
           if (cancelled || lines.length === 0) return;
@@ -189,6 +225,7 @@ export const AnalyzePage: React.FC = () => {
             bestMoveSan: top.pvSan[0] || '',
             evalCp: top.evalCp,
             mate: top.mate,
+            wdl: top.wdl,
             depth,
             pv: top.pvSan,
             lines,
@@ -205,6 +242,7 @@ export const AnalyzePage: React.FC = () => {
             bestMoveSan: res.bestMoveSan,
             evalCp: res.evalCp,
             mate: res.mate,
+            wdl: res.wdl,
             depth: res.depth,
             pv: res.lines[0]?.pvSan ?? (res.bestMoveSan ? [res.bestMoveSan] : []),
             lines: res.lines,
@@ -216,7 +254,7 @@ export const AnalyzePage: React.FC = () => {
     return () => {
       cancelled = true;
     };
-  }, [engineOn, currentFen, targetDepth, reviewing]);
+  }, [engineOn, currentFen, targetDepth, reviewing, settings.engineHashMb, settings.engineMovetimeMs, settings.engineMultiPv]);
 
   const activeAnalyzed: AnalyzedMove | null =
     report && ply > 0 ? report.moves[ply - 1] ?? null : null;
@@ -334,7 +372,7 @@ export const AnalyzePage: React.FC = () => {
   };
 
   const arrowList =
-    engineOn && liveEval?.bestMoveUci && !retryMode
+    engineOn && showHintArrow && liveEval?.bestMoveUci && !retryMode
       ? [{ from: liveEval.bestMoveUci.slice(0, 2), to: liveEval.bestMoveUci.slice(2, 4), color: '#10b981' }]
       : [];
 
@@ -416,7 +454,7 @@ export const AnalyzePage: React.FC = () => {
         {/* Sticky, Fixed-Size Board + Eval Bar Column (never jumps when stepping moves!) */}
         <div className="lg:col-span-7 lg:sticky lg:top-0 space-y-3">
           <div className="flex items-stretch gap-2.5 max-w-[min(600px,calc(100vh-225px))] mx-auto w-full">
-            <EvalBar evalCp={liveEval?.evalCp ?? 0} orientation={orientation} />
+            <EvalBar evalCp={liveEval?.evalCp ?? 0} orientation={orientation} wdl={liveEval?.wdl} />
             <div className="flex-1 min-w-0">
               <ChessBoard
                 fen={currentChess.fen()}
@@ -432,17 +470,43 @@ export const AnalyzePage: React.FC = () => {
             </div>
           </div>
 
-          {/* Playback Controls */}
+          {/* Playback Controls + Auto-Play Replay */}
           <div className="max-w-[min(600px,calc(100vh-225px))] mx-auto flex flex-wrap items-center justify-between gap-2 text-xs">
-            <div className="flex items-center gap-1.5">
-              <button type="button" onClick={() => setPly(0)} className="sah-btn-ghost p-2" title={t.analyze.startPos} aria-label={t.analyze.startPos}><RotateCcw size={14} /></button>
-              <button type="button" onClick={() => setPly((p) => Math.max(0, p - 1))} className="sah-btn-ghost p-2" title={t.analyze.prevMove} aria-label={t.analyze.prevMove}><ChevronLeft size={16} /></button>
-              <span className="font-mono-num px-2 min-w-[54px] text-center text-[var(--fg-muted)]">{ply} / {moves.length}</span>
-              <button type="button" onClick={() => setPly((p) => Math.min(moves.length, p + 1))} className="sah-btn-ghost p-2" title={t.analyze.nextMove} aria-label={t.analyze.nextMove}><ChevronRight size={16} /></button>
-              <button type="button" onClick={() => setPly(moves.length)} className="sah-btn-ghost p-2" title={t.analyze.endPos} aria-label={t.analyze.endPos}><Play size={14} /></button>
+            <div className="flex items-center gap-1">
+              <button type="button" onClick={() => { setAutoPlay(false); setPly(0); }} className="sah-btn-ghost p-2" title={t.analyze.startPos} aria-label={t.analyze.startPos}><SkipBack size={14} /></button>
+              <button type="button" onClick={() => { setAutoPlay(false); setPly((p) => Math.max(0, p - 1)); }} className="sah-btn-ghost p-2" title={t.analyze.prevMove} aria-label={t.analyze.prevMove}><ChevronLeft size={16} /></button>
+              <button
+                type="button"
+                onClick={() => {
+                  if (moves.length === 0) return;
+                  if (ply >= moves.length) {
+                    setPly(0);
+                    setAutoPlay(true);
+                  } else {
+                    setAutoPlay((v) => !v);
+                  }
+                }}
+                disabled={moves.length === 0}
+                className={`${autoPlay ? 'sah-btn-active' : 'sah-btn'} p-2`}
+                title={autoPlay ? 'Pause replay (Space)' : 'Auto-play replay (Space)'}
+                aria-label={autoPlay ? 'Pause replay' : 'Auto-play replay'}
+              >
+                {autoPlay ? <Pause size={14} /> : <Play size={14} />}
+              </button>
+              <span className="font-mono-num px-1.5 min-w-[46px] text-center text-[var(--fg-muted)]">{ply} / {moves.length}</span>
+              <button type="button" onClick={() => { setAutoPlay(false); setPly((p) => Math.min(moves.length, p + 1)); }} className="sah-btn-ghost p-2" title={t.analyze.nextMove} aria-label={t.analyze.nextMove}><ChevronRight size={16} /></button>
+              <button type="button" onClick={() => { setAutoPlay(false); setPly(moves.length); }} className="sah-btn-ghost p-2" title={t.analyze.endPos} aria-label={t.analyze.endPos}><SkipForward size={14} /></button>
             </div>
-            <div className="flex items-center gap-1.5">
-              <button type="button" onClick={() => setOrientation((o) => (o === 'w' ? 'b' : 'w'))} className="sah-btn-ghost px-2.5 py-1.5 flex items-center gap-1"><RotateCw size={13} /> {t.common.flip}</button>
+            <div className="flex flex-wrap items-center gap-1.5">
+              <button
+                type="button"
+                onClick={() => openInPlay({ initialFen: currentFen, orientation })}
+                className="sah-btn px-2.5 py-1.5 flex items-center gap-1"
+                title="Play Stockfish/Bot from this position"
+              >
+                <Swords size={13} /> Play Here
+              </button>
+              <button type="button" onClick={() => setOrientation((o) => (o === 'w' ? 'b' : 'w'))} className="sah-btn-ghost px-2.5 py-1.5 flex items-center gap-1" title="Flip (F)"><RotateCw size={13} /> {t.common.flip}</button>
               <button type="button" onClick={exportPgn} className="sah-btn-ghost px-2.5 py-1.5 flex items-center gap-1"><Download size={13} /> PGN</button>
               <button type="button" onClick={exportSnapshot} className="sah-btn-ghost px-2.5 py-1.5">PNG</button>
               <button type="button" onClick={exportVideoReplay} className="sah-btn-ghost px-2.5 py-1.5 flex items-center gap-1"><Film size={13} /> {t.analyze.replay}</button>
@@ -477,9 +541,23 @@ export const AnalyzePage: React.FC = () => {
                   </div>
 
                   {canSeeCoach ? (
-                    <p className="text-xs text-[var(--fg)] leading-relaxed bg-[var(--bg-elev)] p-2.5 rounded-xl border border-[var(--border-subtle)] min-h-[42px]">
-                      {activeAnalyzed.explanation}
-                    </p>
+                    <div className="space-y-1.5">
+                      <p className="text-xs text-[var(--fg)] leading-relaxed bg-[var(--bg-elev)] p-2.5 rounded-xl border border-[var(--border-subtle)] min-h-[42px]">
+                        {activeAnalyzed.explanation}
+                      </p>
+                      {activeAnalyzed.motives && activeAnalyzed.motives.length > 0 && (
+                        <div className="flex flex-wrap gap-1">
+                          {activeAnalyzed.motives.map((m) => (
+                            <span
+                              key={m}
+                              className="px-1.5 py-0.5 rounded-[3px] font-display text-[9px] uppercase tracking-wider bg-[var(--parchment-alt)] text-[var(--ink)] border border-[var(--brass)]/60"
+                            >
+                              {MOTIVE_LABELS[m]}
+                            </span>
+                          ))}
+                        </div>
+                      )}
+                    </div>
                   ) : (
                     <div className="p-2.5 rounded-xl bg-[var(--bg-elev)] border border-[var(--border-subtle)] flex items-center justify-between text-xs min-h-[42px]">
                       <span className="text-[var(--fg-muted)] flex items-center gap-1.5"><TierBadge tier="pro" locked /> {t.analyze.coachExplanations}</span>
@@ -507,7 +585,7 @@ export const AnalyzePage: React.FC = () => {
                 <span className="font-mono-num text-[10px]">Stockfish 19</span>
               </div>
               <div className="space-y-1">
-                {[0, 1, 2].map((slotIdx) => {
+                {Array.from({ length: Math.max(1, Math.min(5, settings.engineMultiPv || 3)) }).map((_, slotIdx) => {
                   const ln = liveEval?.lines?.[slotIdx];
                   if (!ln) {
                     return (
@@ -593,22 +671,73 @@ export const AnalyzePage: React.FC = () => {
                 ))}
               </div>
 
-              {/* SVG Evaluation Graph */}
-              <svg viewBox="0 0 240 52" className="w-full h-14 rounded-lg bg-[var(--bg)] border border-[var(--border-subtle)]">
-                <line x1="0" y1="26" x2="240" y2="26" stroke="var(--border)" strokeDasharray="3 3" />
+              {/* Interactive SVG Evaluation Graph (click any point to jump to that ply) */}
+              <svg
+                viewBox="0 0 240 60"
+                className="w-full h-16 rounded-lg bg-[var(--bg)] border border-[var(--border-subtle)] cursor-pointer select-none"
+                role="img"
+                aria-label="Interactive evaluation chart"
+                onClick={(e) => {
+                  if (!report.moves.length) return;
+                  const rect = e.currentTarget.getBoundingClientRect();
+                  const ratio = Math.max(0, Math.min(1, (e.clientX - rect.left) / rect.width));
+                  const targetIdx = Math.round(ratio * (report.moves.length - 1));
+                  setAutoPlay(false);
+                  setPly(targetIdx + 1);
+                  setRetryMode(false);
+                }}
+              >
+                <line x1="0" y1="30" x2="240" y2="30" stroke="var(--border)" strokeDasharray="3 3" />
                 <polyline
                   fill="none"
-                  stroke="var(--accent)"
+                  stroke="var(--forest)"
                   strokeWidth="2"
                   points={report.moves
                     .map((m, i) => {
-                      const x = (i / Math.max(1, report.moves.length - 1)) * 236 + 2;
+                      const x = (i / Math.max(1, report.moves.length - 1)) * 232 + 4;
                       const wp = cpToWinProb(m.evalAfterCp);
-                      const y = 50 - (wp / 100) * 48;
+                      const y = 56 - (wp / 100) * 52;
                       return `${x},${y}`;
                     })
                     .join(' ')}
                 />
+                {ply > 0 && report.moves[ply - 1] && (() => {
+                  const activeX = ((ply - 1) / Math.max(1, report.moves.length - 1)) * 232 + 4;
+                  return (
+                    <line x1={activeX} y1="2" x2={activeX} y2="58" stroke="var(--brass-bright)" strokeWidth="1.5" strokeDasharray="2 2" />
+                  );
+                })()}
+                {report.moves.map((m, i) => {
+                  const x = (i / Math.max(1, report.moves.length - 1)) * 232 + 4;
+                  const wp = cpToWinProb(m.evalAfterCp);
+                  const y = 56 - (wp / 100) * 52;
+                  const isNotable =
+                    m.classification === 'blunder' ||
+                    m.classification === 'mistake' ||
+                    m.classification === 'brilliant' ||
+                    m.classification === 'great';
+                  const isActive = ply === i + 1;
+                  if (!isNotable && !isActive) return null;
+                  return (
+                    <circle
+                      key={`dot-${i}`}
+                      cx={x}
+                      cy={y}
+                      r={isActive ? 4 : 3}
+                      fill={BADGE_COLORS[m.classification].color}
+                      stroke="#1e1915"
+                      strokeWidth={isActive ? 1.2 : 0.7}
+                      onClick={(ev) => {
+                        ev.stopPropagation();
+                        setAutoPlay(false);
+                        setPly(i + 1);
+                        setRetryMode(false);
+                      }}
+                    >
+                      <title>{`#${i + 1} ${m.san} (${m.classification})`}</title>
+                    </circle>
+                  );
+                })}
               </svg>
             </div>
           )}

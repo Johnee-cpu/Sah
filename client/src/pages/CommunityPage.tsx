@@ -1,6 +1,7 @@
 import React, { useEffect, useState } from 'react';
 import { BarChart3, Shield, Trophy, UserPlus, Users, Vote } from 'lucide-react';
 import { apiFetch } from '../lib/api';
+import { loadOfflineStats } from '../lib/offlineArchive';
 import { useApp } from '../lib/store';
 import { getPack } from '../lib/i18n';
 import { TierBadge } from '../components/TierBadge';
@@ -242,40 +243,63 @@ export const CommunityPage: React.FC = () => {
         </div>
       )}
 
-      {sub === 'insights' && (
-        <div className="sah-card p-6 space-y-4">
-          <div className="flex items-center justify-between">
-            <h2 className="font-bold text-lg flex items-center gap-2">{t.community.personalInsights} <TierBadge tier="pro" locked={!canDeepInsights} /></h2>
-            {!canDeepInsights && (
-              <button onClick={() => setActiveTab('settings')} className="sah-btn-ghost px-3 py-1.5 text-xs">{t.analyze.tryProDemo}</button>
-            )}
-          </div>
-          {!user ? (
-            <div className="text-sm text-[var(--fg-muted)]">
-              <button onClick={() => setShowAuthModal(true)} className="text-[var(--accent)] underline cursor-pointer">{t.common.signIn}</button> — {t.community.signInInsightsHint}
+      {sub === 'insights' && (() => {
+        const offline = loadOfflineStats();
+        const showOffline = !user || (!insights && offline.gamesPlayed + offline.puzzleAttempted > 0);
+        const totalGames = insights?.totalGames ?? offline.gamesPlayed;
+        const wins = insights?.wins ?? offline.wins;
+        const draws = insights?.draws ?? offline.draws;
+        const losses = insights?.losses ?? offline.losses;
+        const winRate = insights?.winRate ?? (totalGames > 0 ? Math.round((wins / totalGames) * 100) : 0);
+        const puzzlesSolved = insights?.puzzleStats.solved ?? offline.puzzleSolved;
+        return (
+          <div className="sah-card p-6 space-y-4">
+            <div className="flex items-center justify-between">
+              <h2 className="font-bold text-lg flex items-center gap-2">
+                {t.community.personalInsights}
+                {showOffline && (
+                  <span className="px-1.5 py-0.5 rounded-[3px] font-display text-[9px] uppercase bg-[var(--parchment-alt)] text-[var(--ink)] border border-[var(--brass)]/60">
+                    Offline
+                  </span>
+                )}
+                <TierBadge tier="pro" locked={!canDeepInsights} />
+              </h2>
+              {!canDeepInsights && (
+                <button onClick={() => setActiveTab('settings')} className="sah-btn-ghost px-3 py-1.5 text-xs">{t.analyze.tryProDemo}</button>
+              )}
             </div>
-          ) : (
+            {!user && (
+              <div className="text-xs text-[var(--fg-muted)]">
+                <button onClick={() => setShowAuthModal(true)} className="text-[var(--accent)] underline cursor-pointer">{t.common.signIn}</button> — {t.community.signInInsightsHint} Showing local offline stats below.
+              </div>
+            )}
             <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 text-center">
               <div className="p-4 rounded-xl bg-[var(--bg-elev)] border border-[var(--border-subtle)]">
                 <div className="text-xs text-[var(--fg-muted)]">{t.common.games}</div>
-                <div className="font-mono-num text-2xl font-extrabold">{insights?.totalGames ?? 0}</div>
+                <div className="font-mono-num text-2xl font-extrabold">{totalGames}</div>
               </div>
               <div className="p-4 rounded-xl bg-[var(--bg-elev)] border border-[var(--border-subtle)]">
                 <div className="text-xs text-[var(--fg-muted)]">{t.community.winRate}</div>
-                <div className="font-mono-num text-2xl font-extrabold text-[var(--accent)]">{insights?.winRate ?? 0}%</div>
+                <div className="font-mono-num text-2xl font-extrabold text-[var(--accent)]">{winRate}%</div>
               </div>
               <div className="p-4 rounded-xl bg-[var(--bg-elev)] border border-[var(--border-subtle)]">
                 <div className="text-xs text-[var(--fg-muted)]">{t.community.wdl}</div>
-                <div className="font-mono-num text-lg font-bold">{insights?.wins ?? 0}/{insights?.draws ?? 0}/{insights?.losses ?? 0}</div>
+                <div className="font-mono-num text-lg font-bold">{wins}/{draws}/{losses}</div>
               </div>
               <div className="p-4 rounded-xl bg-[var(--bg-elev)] border border-[var(--border-subtle)]">
                 <div className="text-xs text-[var(--fg-muted)]">{t.community.puzzlesSolved}</div>
-                <div className="font-mono-num text-2xl font-extrabold text-[var(--gold)]">{insights?.puzzleStats.solved ?? 0}</div>
+                <div className="font-mono-num text-2xl font-extrabold text-[var(--gold)]">{puzzlesSolved}</div>
               </div>
             </div>
-          )}
-        </div>
-      )}
+            {showOffline && (
+              <div className="text-[11px] font-mono-num text-[var(--fg-muted)] flex flex-wrap gap-4 pt-1">
+                <span>Puzzle Rating: <strong>{offline.puzzleRating}</strong></span>
+                <span>Best Streak: <strong>{offline.puzzleBestStreak}</strong></span>
+              </div>
+            )}
+          </div>
+        );
+      })()}
     </div>
   );
 };
