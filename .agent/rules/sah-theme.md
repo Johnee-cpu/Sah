@@ -50,8 +50,9 @@ Every UI surface in SAH Chess must follow this classic chess-club aesthetic with
 - **Woodgrain Backdrop (`sah-wood-bg`)**: `--wood-deep` with subtle vertical woodgrain striping (`--wood-mid` at `25%–35%` opacity) and soft edge vignette.
 - **Double-Ruled Parchment Cards & Buttons (`sah-card`, `sah-btn`)**: `#EDE3CE` fill, `#1E1915` text/icons, `4px` corner radius (no rounded pills), `1.5px solid #B5945B` outer border, `1px solid rgba(181, 148, 91, 0.45)` inner hairline inset by `3px`, and `0 2px 4px rgba(0,0,0,0.45)` shadow.
 - **Active / Selected State (`sah-btn-active`)**: `#1E4632` forest-green fill, `#F5EBD6` text/icons, `1.5px solid #D4B475` border.
-- **Piece Sets**: Support `Classic Wood Staunton` (`staunton`) and `Carved Ivory & Stained Ebony` (`ivory-ebony`: `#F8F0DC` antique ivory with `#2B1D12` carved details vs `#1F1B18` stained ebony with `#D4B475` inner highlights).
+- **Piece Sets**: All sets (`staunton`, `dubrovnik`, `merida`, `modern`, `classic`) use carved antique ivory (light) and stained dark ebony (dark) with contrasting tops on Kings, Queens, and Bishops (`dubrovnik` replaces legacy `ivory-ebony`).
   - **Centering Invariant**: Whenever resizing, regenerating, or editing piece PNGs in `client/public/assets/blender/pieces/`, always center each piece's cropped bounding box both horizontally **and** vertically inside the `256×256` canvas (`x = (256 - w) // 2`, `y = (256 - h) // 2`)—never bottom-align. Always bump `CACHE_NAME` in `client/public/sw.js` afterwards.
+  - **Sprite Sheet Slicing**: Generate chess piece sprite sheets on a flat muted slate-blue (`#4E6E85`) background instead of dark charcoal so flood-fill transparency never eats into dark ebony pieces, and apply 1px edge blue-despill before centering at `228px` max dimension inside `256×256` PNGs.
 
 ## 5. Screen & Shell Specs
 - **Top Header Bar**: `--wood-deep`, bottom `1.5px solid #B5945B`, brass-framed knight emblem + `SAH` (`Cinzel` Bold `--text-on-wood`) + `SF19` badge (`#1E4632` fill, `#D4B475` border) on left; `--text-muted-wood` line icons on right.
