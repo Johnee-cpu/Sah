@@ -36,3 +36,4 @@ Always read this instead of scanning folders with `ls`/`rg`.
 - Always include a 1-line **Recommended model** tag before the next action.
 - Proactively remind the user when a conversation is getting long/compacted and it's time to start a new chat.
 - Keep large optional datasets out of `client/public/` unless explicitly approved after flagging mobile bundle size.
+- Run `npm ci && npm run verify` before Cloud Run `--no-build` deploys so local `node_modules` and `server/dist` are present in the uploaded bundle.
