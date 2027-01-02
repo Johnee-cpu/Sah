@@ -1383,12 +1383,12 @@ export const PlayPage: React.FC = () => {
                 </span>
               )}
               {topAdv > 0 && (
-                <span className="px-1.5 py-0.5 rounded-[4px] bg-[var(--forest)] text-[#F5EBD6] border border-[var(--brass-bright)] sah-clock font-bold text-[11px]">
+                <span className="px-1.5 py-0.5 rounded-[4px] bg-[var(--forest)] text-[var(--accent-fg)] border border-[var(--brass-bright)] sah-clock font-bold text-[11px]">
                   +{topAdv}
                 </span>
               )}
               {botThinking && mode === 'bot' && (
-                <span className="text-[11px] px-2 py-0.5 rounded-[4px] bg-[var(--forest)] text-[#F5EBD6] border border-[var(--brass-bright)] animate-pulse">
+                <span className="text-[11px] px-2 py-0.5 rounded-[4px] bg-[var(--forest)] text-[var(--accent-fg)] border border-[var(--brass-bright)] animate-pulse">
                   {t.play.thinking}
                 </span>
               )}
@@ -1432,12 +1432,12 @@ export const PlayPage: React.FC = () => {
                 </span>
               )}
               {bottomAdv > 0 && (
-                <span className="px-1.5 py-0.5 rounded-[4px] bg-[var(--forest)] text-[#F5EBD6] border border-[var(--brass-bright)] sah-clock font-bold text-[11px]">
+                <span className="px-1.5 py-0.5 rounded-[4px] bg-[var(--forest)] text-[var(--accent-fg)] border border-[var(--brass-bright)] sah-clock font-bold text-[11px]">
                   +{bottomAdv}
                 </span>
               )}
               {premoves.length > 0 && (
-                <span className="text-[11px] px-2 py-0.5 rounded-[4px] bg-[var(--forest)] text-[#F5EBD6] border border-[var(--brass-bright)]">
+                <span className="text-[11px] px-2 py-0.5 rounded-[4px] bg-[var(--forest)] text-[var(--accent-fg)] border border-[var(--brass-bright)]">
                   {premoves.length} {t.play.premovesLabel}
                 </span>
               )}
@@ -1515,20 +1515,20 @@ export const PlayPage: React.FC = () => {
           {/* Blunder Alert & Bot Quip placed in side panel so chessboard never jumps vertically */}
           {mode === 'bot' && blunderAlert && !gameOver && (
             <div
-              className={`px-3.5 py-2.5 rounded-2xl border flex flex-wrap items-center justify-between gap-2 text-xs ${
+              className={`sah-card px-3.5 py-2.5 flex flex-wrap items-center justify-between gap-2 text-xs ${
                 blunderAlert.severity === 'blunder'
-                  ? 'bg-red-500/15 border-red-500/50 text-red-200'
-                  : 'bg-amber-500/15 border-amber-500/50 text-amber-200'
+                  ? 'border-[var(--danger)]'
+                  : 'border-[var(--warn)]'
               }`}
             >
               <div className="flex items-center gap-2 min-w-0">
-                <AlertTriangle size={16} className={blunderAlert.severity === 'blunder' ? 'text-red-400 shrink-0' : 'text-amber-400 shrink-0'} />
-                <div className="leading-snug space-y-1">
+                <AlertTriangle size={16} className={blunderAlert.severity === 'blunder' ? 'text-[var(--danger)] shrink-0' : 'text-[var(--warn)] shrink-0'} />
+                <div className="leading-snug space-y-1 text-[var(--ink)]">
                   <div>
-                    <strong className="uppercase">{blunderAlert.severity}!</strong>{' '}
-                    <span className="font-mono-num">{blunderAlert.playedSan}</span> {t.play.blunderDropped} {blunderAlert.winProbLoss}%
+                    <strong className={`uppercase ${blunderAlert.severity === 'blunder' ? 'text-[var(--danger)]' : 'text-[var(--warn)]'}`}>{blunderAlert.severity}!</strong>{' '}
+                    <span className="font-mono-num font-bold">{blunderAlert.playedSan}</span> {t.play.blunderDropped} {blunderAlert.winProbLoss}%
                     {blunderAlert.bestSan && (
-                      <> · {t.play.blunderBestWas} <strong className="font-mono-num text-emerald-300">{blunderAlert.bestSan}</strong>.</>
+                      <> · {t.play.blunderBestWas} <strong className="font-mono-num text-[var(--forest)]">{blunderAlert.bestSan}</strong>.</>
                     )}
                   </div>
                   {blunderAlert.motives && blunderAlert.motives.length > 0 && (
@@ -1536,7 +1536,7 @@ export const PlayPage: React.FC = () => {
                       {blunderAlert.motives.map((m) => (
                         <span
                           key={m}
-                          className="px-1.5 py-0.5 rounded-[3px] font-display text-[9px] uppercase tracking-wider bg-black/30 border border-[var(--brass)]/50 text-[#F5EBD6]"
+                          className="px-1.5 py-0.5 rounded-[3px] font-display text-[9px] uppercase tracking-wider bg-[var(--parchment-alt)] border border-[var(--brass)] text-[var(--ink)]"
                         >
                           {m.replace('-', ' ')}
                         </span>
@@ -1762,11 +1762,11 @@ export const PlayPage: React.FC = () => {
             <button
               key={v.id}
               onClick={() => setSelectedVariant(v.id)}
-              className={`px-3 py-1.5 transition cursor-pointer ${
+              className={`px-3 py-2 min-h-[36px] transition cursor-pointer ${
                 selectedVariant === v.id ? 'sah-btn-active' : 'sah-btn'
               }`}
             >
-              {v.shortName}
+              {v.id === 'standard' ? t.play.standard : v.id === 'odds' ? t.play.odds : v.shortName}
             </button>
           ))}
         </div>
@@ -1779,7 +1779,7 @@ export const PlayPage: React.FC = () => {
             <button
               key={o.id}
               onClick={() => setOddsHandicap(o.id)}
-              className={`px-2.5 py-1 cursor-pointer ${
+              className={`px-2.5 py-1.5 min-h-[34px] cursor-pointer ${
                 oddsHandicap === o.id ? 'sah-btn-active' : 'sah-btn'
               }`}
             >
@@ -1804,18 +1804,30 @@ export const PlayPage: React.FC = () => {
         </div>
 
         <div className="grid grid-cols-2 sm:grid-cols-5 gap-2.5">
-          {PRESET_TIME_CONTROLS.map((tc) => (
-            <button
-              key={tc.label}
-              onClick={() => { setCustomTcOpen(false); joinQuickPair(tc); }}
-              className={`p-3.5 text-center transition cursor-pointer flex flex-col items-center justify-center gap-0.5 ${
-                selectedTc.label === tc.label && !customTcOpen ? 'sah-btn-active' : 'sah-btn'
-              }`}
-            >
-              <span className="sah-clock text-lg font-extrabold">{tc.label}</span>
-              <span className="font-body text-[11px] capitalize opacity-80">{tc.timeClass}</span>
-            </button>
-          ))}
+          {PRESET_TIME_CONTROLS.map((tc) => {
+            const tcName =
+              tc.timeClass === 'bullet' || tc.timeClass === 'ultrabullet'
+                ? t.play.bullet
+                : tc.timeClass === 'blitz'
+                  ? t.play.blitz
+                  : tc.timeClass === 'rapid'
+                    ? t.play.rapid
+                    : tc.timeClass === 'classical'
+                      ? t.play.classical
+                      : tc.timeClass;
+            return (
+              <button
+                key={tc.label}
+                onClick={() => { setCustomTcOpen(false); joinQuickPair(tc); }}
+                className={`p-3.5 text-center transition cursor-pointer flex flex-col items-center justify-center gap-0.5 ${
+                  selectedTc.label === tc.label && !customTcOpen ? 'sah-btn-active' : 'sah-btn'
+                }`}
+              >
+                <span className="sah-clock text-lg font-extrabold">{tc.label}</span>
+                <span className="font-body text-[11px] capitalize opacity-80">{tcName}</span>
+              </button>
+            );
+          })}
           <button
             onClick={() => setCustomTcOpen((open) => !open)}
             className={`p-3.5 text-center transition cursor-pointer flex flex-col items-center justify-center gap-0.5 ${
@@ -1824,13 +1836,21 @@ export const PlayPage: React.FC = () => {
           >
             <span className="sah-clock text-lg font-extrabold">
               {PRESET_TIME_CONTROLS.some((p) => p.label === selectedTc.label)
-                ? 'Custom'
+                ? t.play.custom
                 : selectedTc.label}
             </span>
             <span className="font-body text-[11px] capitalize opacity-80">
               {PRESET_TIME_CONTROLS.some((p) => p.label === selectedTc.label)
-                ? 'custom'
-                : selectedTc.timeClass}
+                ? t.play.custom
+                : selectedTc.timeClass === 'bullet' || selectedTc.timeClass === 'ultrabullet'
+                  ? t.play.bullet
+                  : selectedTc.timeClass === 'blitz'
+                    ? t.play.blitz
+                    : selectedTc.timeClass === 'rapid'
+                      ? t.play.rapid
+                      : selectedTc.timeClass === 'classical'
+                        ? t.play.classical
+                        : selectedTc.timeClass}
             </span>
           </button>
         </div>
@@ -1839,7 +1859,7 @@ export const PlayPage: React.FC = () => {
           <div className="sah-card p-4 flex flex-col sm:flex-row sm:items-end gap-3 justify-between">
             <div className="flex flex-wrap items-end gap-3">
               <label className="flex flex-col gap-1 text-xs font-display font-bold uppercase tracking-wider text-[var(--ink)]">
-                Minutes
+                {t.play.minutes}
                 <input
                   type="number"
                   min={1}
@@ -1850,7 +1870,7 @@ export const PlayPage: React.FC = () => {
                 />
               </label>
               <label className="flex flex-col gap-1 text-xs font-display font-bold uppercase tracking-wider text-[var(--ink)]">
-                Increment (sec)
+                {t.play.incrementSec}
                 <input
                   type="number"
                   min={0}
@@ -1863,7 +1883,7 @@ export const PlayPage: React.FC = () => {
               <div className="text-xs font-body text-[var(--ink)] opacity-80 pb-2">
                 {(() => {
                   const est = customMinutes * 60 + 40 * customIncrement;
-                  const cls = est < 180 ? 'Bullet' : est < 480 ? 'Blitz' : est < 1500 ? 'Rapid' : 'Classical';
+                  const cls = est < 180 ? t.play.bullet : est < 480 ? t.play.blitz : est < 1500 ? t.play.rapid : t.play.classical;
                   return `${customMinutes}+${customIncrement} • ${cls}`;
                 })()}
               </div>
@@ -1886,7 +1906,7 @@ export const PlayPage: React.FC = () => {
                 }}
                 className="sah-btn-active px-4 py-2 text-xs font-display font-bold uppercase tracking-wider cursor-pointer"
               >
-                Start {customMinutes}+{customIncrement}
+                {t.common.start} {customMinutes}+{customIncrement}
               </button>
               <button
                 onClick={() => setCustomTcOpen(false)}
@@ -1911,13 +1931,13 @@ export const PlayPage: React.FC = () => {
 
       {/* Main Action Modes */}
       <section className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3.5">
-        <div className="sah-card p-5 text-left hover:bg-[var(--card-hover)] transition space-y-2 border-emerald-500/35 flex flex-col justify-between">
+        <div className="sah-card p-5 text-left hover:bg-[var(--card-hover)] transition space-y-2 border-[var(--forest)]/45 flex flex-col justify-between">
           <button
             type="button"
             onClick={() => setBotPanelOpen(true)}
             className="text-left space-y-2 cursor-pointer w-full"
           >
-            <div className="w-10 h-10 rounded-xl bg-emerald-500/15 text-emerald-400 flex items-center justify-center">
+            <div className="w-10 h-10 rounded-xl bg-[var(--forest)]/15 text-[var(--forest)] flex items-center justify-center">
               <Bot size={20} />
             </div>
             <h3 className="font-bold text-base">{t.play.playBots}</h3>
@@ -1927,9 +1947,9 @@ export const PlayPage: React.FC = () => {
             <button
               type="button"
               onClick={resumeBotGame}
-              className="sah-btn-active w-full py-1.5 text-xs flex items-center justify-center gap-1.5 cursor-pointer mt-2"
+              className="sah-btn-active w-full py-2 min-h-[36px] text-xs flex items-center justify-center gap-1.5 cursor-pointer mt-2"
             >
-              <RotateCw size={13} /> Resume ({savedBotGame.moves.length} moves)
+              <RotateCw size={13} /> {t.play.resume} ({savedBotGame.moves.length} {t.common.moves.toLowerCase()})
             </button>
           )}
         </div>
@@ -1938,7 +1958,7 @@ export const PlayPage: React.FC = () => {
           onClick={() => startLocalGame('otb')}
           className="sah-card p-5 text-left hover:bg-[var(--card-hover)] transition cursor-pointer space-y-2"
         >
-          <div className="w-10 h-10 rounded-xl bg-sky-500/15 text-sky-400 flex items-center justify-center">
+          <div className="w-10 h-10 rounded-xl bg-sky-700/15 text-sky-800 flex items-center justify-center">
             <Users size={20} />
           </div>
           <h3 className="font-bold text-base">{t.play.playOtb}</h3>
@@ -1949,7 +1969,7 @@ export const PlayPage: React.FC = () => {
           onClick={() => setMode('clock')}
           className="sah-card p-5 text-left hover:bg-[var(--card-hover)] transition cursor-pointer space-y-2"
         >
-          <div className="w-10 h-10 rounded-xl bg-amber-500/15 text-amber-400 flex items-center justify-center">
+          <div className="w-10 h-10 rounded-xl bg-amber-700/15 text-[var(--warn)] flex items-center justify-center">
             <Clock size={20} />
           </div>
           <h3 className="font-bold text-base">{t.play.otbClock}</h3>
@@ -1960,7 +1980,7 @@ export const PlayPage: React.FC = () => {
           onClick={() => setMode('tournaments')}
           className="sah-card p-5 text-left hover:bg-[var(--card-hover)] transition cursor-pointer space-y-2"
         >
-          <div className="w-10 h-10 rounded-xl bg-orange-500/15 text-orange-400 flex items-center justify-center">
+          <div className="w-10 h-10 rounded-xl bg-orange-700/15 text-orange-800 flex items-center justify-center">
             <Trophy size={20} />
           </div>
           <h3 className="font-bold text-base">{t.play.tournaments}</h3>
@@ -1988,7 +2008,7 @@ export const PlayPage: React.FC = () => {
               <div className="flex items-center justify-between gap-2">
                 <div>
                   <h3 className="font-extrabold text-base">{t.play.chooseComputer}</h3>
-                  <p className="text-xs text-emerald-400">{t.play.stockfishOffline}</p>
+                  <p className="text-xs text-[var(--forest)] font-semibold">{t.play.stockfishOffline}</p>
                 </div>
                 <button
                   onClick={() => setBotPanelOpen(false)}
@@ -2046,7 +2066,7 @@ export const PlayPage: React.FC = () => {
                           : 'bg-[var(--card)] border-[var(--border)]'
                       }`}
                     >
-                      <div className="font-bold text-sm">Lvl {l.level}</div>
+                      <div className="font-bold text-sm">{t.play.lvl} {l.level}</div>
                       <div className="text-[11px] opacity-80">~{l.rating}</div>
                     </button>
                   ))}

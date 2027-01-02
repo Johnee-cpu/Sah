@@ -369,23 +369,30 @@ export function parseBestTranscript(
 const SR_CYR_FILES: Record<string, string> = {
   a: 'а', b: 'бе', c: 'це', d: 'де', e: 'е', f: 'еф', g: 'ге', h: 'ха',
 };
+const SR_CYR_RANKS: Record<string, string> = {
+  '1': 'један', '2': 'два', '3': 'три', '4': 'четири', '5': 'пет', '6': 'шест', '7': 'седам', '8': 'осам',
+};
 const HR_LAT_FILES: Record<string, string> = {
   a: 'a', b: 'be', c: 'ce', d: 'de', e: 'e', f: 'ef', g: 'ge', h: 'ha',
 };
+const HR_LAT_RANKS: Record<string, string> = {
+  '1': 'jedan', '2': 'dva', '3': 'tri', '4': 'četiri', '5': 'pet', '6': 'šest', '7': 'sedam', '8': 'osam',
+};
 
 /**
- * Prevent South Slavic TTS engines from expanding "g4" -> "gram 4" or "h4" -> "sat 4"
- * by pronouncing chess files phonetically ("ge 4", "ef 3", "ha 1").
+ * Pronounce South Slavic chess squares cleanly using phonetic file names ("a, be, ce, de, e, ef, ge, ha")
+ * and explicit cardinal rank words ("jedan, dva, tri, četiri...") so TTS never reads "g4" as "gram 4"
+ * or "d 1." as the ordinal "prvi / drugi".
  */
 function formatSquareForSpeech(sq: string, lang: LanguageCode): string {
   if (!sq || sq.length !== 2) return sq;
   const f = sq[0].toLowerCase();
   const rank = sq[1];
   if (lang === 'sr') {
-    return `${SR_CYR_FILES[f] ?? f} ${rank}`;
+    return `${SR_CYR_FILES[f] ?? f} ${SR_CYR_RANKS[rank] ?? rank}`;
   }
   if (lang === 'hr') {
-    return `${HR_LAT_FILES[f] ?? f} ${rank}`;
+    return `${HR_LAT_FILES[f] ?? f} ${HR_LAT_RANKS[rank] ?? rank}`;
   }
   return sq;
 }
@@ -408,11 +415,12 @@ export function formatMoveForSpeech(
   includeTurnPrompt = true
 ): string {
   const pack = getPack(lang);
+  // Use a comma pause instead of a colon so South Slavic TTS engines don't emit a glitchy break after "Beli"/"Bijeli"
   const sidePrefix =
     move.color === 'w'
-      ? `${pack.common.white}: `
+      ? `${pack.common.white}, `
       : move.color === 'b'
-        ? `${pack.common.black}: `
+        ? `${pack.common.black}, `
         : '';
 
   let text = '';
@@ -431,12 +439,13 @@ export function formatMoveForSpeech(
     }
   }
 
-  if (isCheckmate) text += `. ${pack.speech.checkmate}`;
-  else if (isDraw) text += `. ${pack.speech.draw}`;
-  else if (isCheck) text += `. ${pack.speech.check}`;
+  // Separate follow-up phrases with a comma so trailing rank digits in DE/CS/PL are never read as ordinals ("1." -> "erste")
+  if (isCheckmate) text += `, ${pack.speech.checkmate}`;
+  else if (isDraw) text += `, ${pack.speech.draw}`;
+  else if (isCheck) text += `, ${pack.speech.check}`;
 
   if (includeTurnPrompt && !isCheckmate && !isDraw) {
-    text += `. ${nextTurn === 'w' ? pack.speech.whiteToMove : pack.speech.blackToMove}`;
+    text += `, ${nextTurn === 'w' ? pack.speech.whiteToMove : pack.speech.blackToMove}`;
   }
   return text;
 }
@@ -498,7 +507,7 @@ export function formatPiecesForSpeech(chess: Chess, lang: LanguageCode): string 
       else blackList.push(entry);
     }
   }
-  return `${pack.common.white}: ${whiteList.join(', ')}. ${pack.common.black}: ${blackList.join(', ')}.`;
+  return `${pack.common.white}, ${whiteList.join(', ')}. ${pack.common.black}, ${blackList.join(', ')}.`;
 }
 
 // ============================================================================
@@ -636,9 +645,20 @@ function rankCandidateVoices(
 }
 
 function sanitizeSouthSlavicSquares(text: string, lang: LanguageCode): string {
-  const map = lang === 'sr' ? SR_CYR_FILES : HR_LAT_FILES;
-  // Convert any standalone chess square ("g4", "G 4", "h5") to phonetic spelling ("ge 4", "ha 5")
-  return text.replace(/\b([a-hA-H])\s?([1-8])\b/g, (_m, f: string, r: string) => `${map[f.toLowerCase()] ?? f} ${r}`);
+  const files = lang === 'sr' ? SR_CYR_FILES : HR_LAT_FILES;
+  const ranks = lang === 'sr' ? SR_CYR_RANKS : HR_LAT_RANKS;
+  let out = text.replace(/:\s*/g, ', ');
+  // Convert any standalone chess square ("g4", "G 4", "d1") to phonetic file + cardinal rank ("ge četiri", "de jedan")
+  out = out.replace(
+    /\b([a-hA-H])\s?([1-8])\b/g,
+    (_m, f: string, r: string) => `${files[f.toLowerCase()] ?? f} ${ranks[r] ?? r}`
+  );
+  // Also catch already-phonetic file names followed by a bare rank digit ("de 1", "де 4")
+  out = out.replace(
+    /(^|[^\p{L}\p{N}])(а|бе|це|де|е|еф|ге|ха|a|be|ce|de|e|ef|ge|ha)\s+([1-8])(?=$|[^\p{L}\p{N}])/giu,
+    (_m, pre: string, fWord: string, r: string) => `${pre}${fWord} ${ranks[r] ?? r}`
+  );
+  return out;
 }
 
 function resolveWebVoiceAndText(
@@ -668,15 +688,12 @@ function resolveWebVoiceAndText(
   }
 
   // Serbian web fallback: browsers often lack an sr-RS voice, so transliterate Cyrillic -> Latin
-  // and pair with bs/sl/hr regional voices (preferring bs/sl first so Serbian sounds distinct from Croatian when available).
+  // and pair with bs/hr regional voices (never Slovenian `sl`, whose pronunciation differs sharply).
   if (lang === 'sr') {
     const latinText = sanitizeSouthSlavicSquares(serbianCyrillicToLatin(preparedText), 'hr');
-    const bsSl = rankCandidateVoices(voices, (v) => {
-      const l = normLang(v);
-      return l.startsWith('bs') || l.startsWith('sl');
-    }, true);
+    const bs = rankCandidateVoices(voices, (v) => normLang(v).startsWith('bs'), true);
     const hr = rankCandidateVoices(voices, (v) => normLang(v).startsWith('hr'), true);
-    const regional = [...bsSl, ...hr];
+    const regional = [...bs, ...hr];
     if (regional.length > 0) {
       return { speakStr: latinText, locale: regional[0].lang, candidates: regional };
     }
@@ -744,8 +761,9 @@ async function runSingleUtterance(job: SpeechJob, gen: number): Promise<void> {
           }
           utter.lang = useVoice?.lang || useLocale;
           if (useVoice) utter.voice = useVoice;
-          utter.rate = Math.max(0.55, Math.min(1.5, job.lang === 'sr' ? job.rate * 0.95 : job.rate));
-          utter.pitch = job.lang === 'sr' ? 0.94 : job.lang === 'hr' ? 1.04 : 1.0;
+          // Keep natural 1.0 pitch across all languages (non-1.0 pitch causes robotic glitches on sr/hr voices)
+          utter.rate = Math.max(0.55, Math.min(1.5, job.rate));
+          utter.pitch = 1.0;
           utter.volume = 1.0;
           activeUtterance = utter;
           utter.onstart = () => {
@@ -812,6 +830,8 @@ async function drainSpeechQueue(): Promise<void> {
   notifySpeechState(true);
 
   const gen = speechGeneration;
+  // Brief lead-in so wooden move sound finishes cleanly before speech audio starts
+  await new Promise((r) => setTimeout(r, 110));
   while (speechQueue.length > 0 && gen === speechGeneration) {
     const job = speechQueue.shift()!;
     try {

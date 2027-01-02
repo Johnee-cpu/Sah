@@ -11,6 +11,7 @@ import {
 } from 'lucide-react';
 import { ChessPiece } from '../components/PieceSVGs';
 import { useApp } from '../lib/store';
+import { getPack } from '../lib/i18n';
 
 const FILES = ['a', 'b', 'c', 'd', 'e', 'f', 'g', 'h'] as const;
 const RANKS_DESC = ['8', '7', '6', '5', '4', '3', '2', '1'] as const;
@@ -65,6 +66,7 @@ function boardToPlacement(board: (string | null)[][]): string {
 
 export const BoardEditorPage: React.FC = () => {
   const { settings, openInAnalyze, openInPlay } = useApp();
+  const t = getPack(settings.language);
   const [board, setBoard] = useState<(string | null)[][]>(() => parseBoard(START_FEN));
   const [turn, setTurn] = useState<'w' | 'b'>('w');
   const [castling, setCastling] = useState({ K: true, Q: true, k: true, q: true });
@@ -121,7 +123,7 @@ export const BoardEditorPage: React.FC = () => {
       setFenErr(null);
       setFenInput(trimmed);
     } catch {
-      setFenErr('Invalid FEN string.');
+      setFenErr(t.editor.invalidFen);
     }
   };
 
@@ -136,7 +138,7 @@ export const BoardEditorPage: React.FC = () => {
 
   const renderPaletteRow = (pieces: Brush[], label: string) => (
     <div className="flex flex-wrap items-center gap-1.5">
-      <span className="font-display text-[10px] text-[var(--ink-muted)] w-12">{label}</span>
+      <span className="font-display text-[10px] text-[var(--ink-muted)] min-w-12">{label}</span>
       {pieces.map((p) => {
         const active = brush === p;
         return (
@@ -145,8 +147,8 @@ export const BoardEditorPage: React.FC = () => {
             type="button"
             onClick={() => setBrush(p)}
             title={p}
-            aria-label={`Select ${p}`}
-            className={`w-10 h-10 rounded-[4px] border-[1.5px] flex items-center justify-center cursor-pointer transition ${
+            aria-label={p}
+            className={`w-11 h-11 rounded-[4px] border-[1.5px] flex items-center justify-center cursor-pointer transition ${
               active
                 ? 'bg-[var(--forest)] border-[var(--brass-bright)] ring-1 ring-[var(--brass-bright)]'
                 : 'bg-[var(--parchment-alt)] border-[var(--brass)]/60 hover:border-[var(--brass-bright)]'
@@ -171,32 +173,32 @@ export const BoardEditorPage: React.FC = () => {
     <div className="max-w-6xl mx-auto p-3 md:p-6 space-y-4">
       <div className="flex flex-wrap items-center justify-between gap-2">
         <div>
-          <h1 className="font-display text-xl md:text-2xl text-[var(--text-on-wood)]">Board Editor</h1>
+          <h1 className="font-display text-xl md:text-2xl text-[var(--text-on-wood)]">{t.editor.title}</h1>
           <p className="font-body text-sm text-[var(--text-muted-wood)]">
-            Set up any position Lichess-style, then analyze or play it directly.
+            {t.editor.subtitle}
           </p>
         </div>
         <div className="flex flex-wrap gap-2">
           <button
             type="button"
             onClick={() => applyFen(START_FEN)}
-            className="sah-btn px-3 py-1.5 text-xs flex items-center gap-1.5 cursor-pointer"
+            className="sah-btn px-3 py-2 min-h-[38px] text-xs flex items-center gap-1.5 cursor-pointer"
           >
-            <RotateCcw size={13} /> Starting Position
+            <RotateCcw size={13} /> {t.editor.startingPosition}
           </button>
           <button
             type="button"
             onClick={() => applyFen(EMPTY_FEN)}
-            className="sah-btn px-3 py-1.5 text-xs flex items-center gap-1.5 cursor-pointer"
+            className="sah-btn px-3 py-2 min-h-[38px] text-xs flex items-center gap-1.5 cursor-pointer"
           >
-            <Trash2 size={13} /> Clear Board
+            <Trash2 size={13} /> {t.editor.clearBoard}
           </button>
           <button
             type="button"
             onClick={() => setOrientation((o) => (o === 'w' ? 'b' : 'w'))}
-            className="sah-btn px-3 py-1.5 text-xs flex items-center gap-1.5 cursor-pointer"
+            className="sah-btn px-3 py-2 min-h-[38px] text-xs flex items-center gap-1.5 cursor-pointer"
           >
-            <FlipVertical2 size={13} /> Flip
+            <FlipVertical2 size={13} /> {t.common.flip}
           </button>
         </div>
       </div>
@@ -205,12 +207,12 @@ export const BoardEditorPage: React.FC = () => {
         {/* Interactive Editor Board */}
         <div className="space-y-3">
           <div className="sah-card p-2">
-            {renderPaletteRow(blackPieces, 'Black')}
+            {renderPaletteRow(blackPieces, t.common.black)}
           </div>
 
           <div
             className="w-full aspect-square grid grid-cols-8 grid-rows-8 rounded-[4px] overflow-hidden border-[3px] border-[var(--wood-bezel)] shadow-[0_6px_24px_rgba(0,0,0,0.55)] ring-1 ring-[var(--brass)] select-none"
-            aria-label="Board editor grid"
+            aria-label={t.editor.title}
           >
             {displayRows.map((r) =>
               displayCols.map((c) => {
@@ -260,7 +262,7 @@ export const BoardEditorPage: React.FC = () => {
           </div>
 
           <div className="sah-card p-2">
-            {renderPaletteRow(whitePieces, 'White')}
+            {renderPaletteRow(whitePieces, t.common.white)}
           </div>
         </div>
 
@@ -268,50 +270,50 @@ export const BoardEditorPage: React.FC = () => {
         <div className="space-y-4">
           <div className="sah-card p-4 space-y-3">
             <div className="flex items-center justify-between">
-              <span className="font-display text-xs uppercase text-[var(--ink)]">Tool</span>
+              <span className="font-display text-xs uppercase text-[var(--ink)]">{t.editor.tool}</span>
               <button
                 type="button"
                 onClick={() => setBrush('trash')}
-                className={`px-3 py-1.5 rounded-[4px] text-xs font-display border-[1.5px] flex items-center gap-1.5 cursor-pointer ${
+                className={`px-3 py-2 min-h-[38px] rounded-[4px] text-xs font-display border-[1.5px] flex items-center gap-1.5 cursor-pointer ${
                   brush === 'trash' ? 'sah-btn-active' : 'sah-btn'
                 }`}
               >
-                <Trash2 size={13} /> Delete Piece
+                <Trash2 size={13} /> {t.editor.deletePiece}
               </button>
             </div>
             <p className="font-body text-xs text-[var(--ink-muted)]">
-              Select a piece from the palette and click squares to place it. Click the same piece again to remove it, or use Delete Piece.
+              {t.editor.helpText}
             </p>
           </div>
 
           <div className="sah-card p-4 space-y-3">
-            <div className="font-display text-xs uppercase text-[var(--ink)]">Side to Move</div>
+            <div className="font-display text-xs uppercase text-[var(--ink)]">{t.editor.sideToMove}</div>
             <div className="grid grid-cols-2 gap-2">
               <button
                 type="button"
                 onClick={() => setTurn('w')}
-                className={`py-2 text-xs font-display cursor-pointer ${turn === 'w' ? 'sah-btn-active' : 'sah-btn'}`}
+                className={`py-2 min-h-[38px] text-xs font-display cursor-pointer ${turn === 'w' ? 'sah-btn-active' : 'sah-btn'}`}
               >
-                White to move
+                {t.editor.whiteToMove}
               </button>
               <button
                 type="button"
                 onClick={() => setTurn('b')}
-                className={`py-2 text-xs font-display cursor-pointer ${turn === 'b' ? 'sah-btn-active' : 'sah-btn'}`}
+                className={`py-2 min-h-[38px] text-xs font-display cursor-pointer ${turn === 'b' ? 'sah-btn-active' : 'sah-btn'}`}
               >
-                Black to move
+                {t.editor.blackToMove}
               </button>
             </div>
 
-            <div className="font-display text-xs uppercase text-[var(--ink)] pt-2">Castling Rights</div>
+            <div className="font-display text-xs uppercase text-[var(--ink)] pt-2">{t.editor.castlingRights}</div>
             <div className="grid grid-cols-2 gap-2 text-xs font-body text-[var(--ink)]">
               {([
-                ['K', 'White O-O (K)'],
-                ['Q', 'White O-O-O (Q)'],
-                ['k', 'Black O-O (k)'],
-                ['q', 'Black O-O-O (q)'],
+                ['K', t.editor.whiteShortCastle],
+                ['Q', t.editor.whiteLongCastle],
+                ['k', t.editor.blackShortCastle],
+                ['q', t.editor.blackLongCastle],
               ] as const).map(([key, label]) => (
-                <label key={key} className="flex items-center gap-2 cursor-pointer">
+                <label key={key} className="flex items-center gap-2 py-1 cursor-pointer">
                   <input
                     type="checkbox"
                     checked={castling[key]}
@@ -333,7 +335,7 @@ export const BoardEditorPage: React.FC = () => {
                     : 'bg-red-900/15 text-red-800 border-red-700/40'
                 }`}
               >
-                {isLegalFen ? 'VALID' : 'ILLEGAL POSITION'}
+                {isLegalFen ? t.editor.valid : t.editor.illegalPosition}
               </span>
             </div>
             <div className="flex gap-2">
@@ -342,14 +344,14 @@ export const BoardEditorPage: React.FC = () => {
                 value={builtFen}
                 onChange={(e) => applyFen(e.target.value)}
                 aria-label="Board FEN"
-                className="flex-1 px-2.5 py-1.5 rounded-[4px] bg-[var(--parchment-alt)] border border-[var(--brass)] text-xs font-mono-num text-[var(--ink)]"
+                className="flex-1 px-2.5 py-2 rounded-[4px] bg-[var(--parchment-alt)] border border-[var(--brass)] text-xs font-mono-num text-[var(--ink)]"
               />
               <button
                 type="button"
                 onClick={copyFen}
-                className="sah-btn px-3 py-1.5 text-xs flex items-center gap-1 cursor-pointer"
+                className="sah-btn px-3 py-2 min-h-[38px] text-xs flex items-center gap-1 cursor-pointer"
               >
-                {copied ? <Check size={13} /> : <Copy size={13} />} {copied ? 'Copied' : 'Copy'}
+                {copied ? <Check size={13} /> : <Copy size={13} />} {copied ? t.editor.copied : t.editor.copy}
               </button>
             </div>
             {fenErr && <p className="text-xs text-red-800">{fenErr}</p>}
@@ -359,15 +361,15 @@ export const BoardEditorPage: React.FC = () => {
                 type="text"
                 value={fenInput}
                 onChange={(e) => setFenInput(e.target.value)}
-                placeholder="Paste FEN to load…"
-                className="flex-1 px-2.5 py-1.5 rounded-[4px] bg-[var(--parchment-alt)] border border-[var(--brass)]/60 text-xs font-mono-num text-[var(--ink)]"
+                placeholder={t.editor.pasteFenPlaceholder}
+                className="flex-1 px-2.5 py-2 rounded-[4px] bg-[var(--parchment-alt)] border border-[var(--brass)]/60 text-xs font-mono-num text-[var(--ink)]"
               />
               <button
                 type="button"
                 onClick={() => applyFen(fenInput)}
-                className="sah-btn px-3 py-1.5 text-xs cursor-pointer"
+                className="sah-btn px-3 py-2 min-h-[38px] text-xs cursor-pointer"
               >
-                Load
+                {t.editor.load}
               </button>
             </div>
 
@@ -376,17 +378,17 @@ export const BoardEditorPage: React.FC = () => {
                 type="button"
                 disabled={!isLegalFen}
                 onClick={() => openInAnalyze({ initialFen: builtFen })}
-                className="sah-btn-active py-2.5 text-xs flex items-center justify-center gap-1.5 cursor-pointer disabled:opacity-45"
+                className="sah-btn-active py-2.5 min-h-[40px] text-xs flex items-center justify-center gap-1.5 cursor-pointer disabled:opacity-45"
               >
-                <Microscope size={14} /> Analyze Position
+                <Microscope size={14} /> {t.editor.analyzePosition}
               </button>
               <button
                 type="button"
                 disabled={!isLegalFen}
                 onClick={() => openInPlay({ initialFen: builtFen, orientation })}
-                className="sah-btn py-2.5 text-xs flex items-center justify-center gap-1.5 cursor-pointer disabled:opacity-45"
+                className="sah-btn py-2.5 min-h-[40px] text-xs flex items-center justify-center gap-1.5 cursor-pointer disabled:opacity-45"
               >
-                <Swords size={14} /> Play from Here
+                <Swords size={14} /> {t.editor.playFromHere}
               </button>
             </div>
           </div>

@@ -20,8 +20,12 @@
   --wood-deep: #23150D;
   --wood-mid: #3A2315;
   --wood-bezel: #3A2315;
-  --text-on-wood: #F5EBD6;
-  --text-muted-wood: #C6B293;
+  --text-on-wood: #FFF8EC;
+  --text-muted-wood: #E2D0B4;
+  --wood-accent: #DFBE7B;
+  --wood-text-shadow: 0 1px 3px rgba(0, 0, 0, 0.65);
+  --wood-scrim: rgba(0, 0, 0, 0.16);
+  --velvet-scrim: rgba(0, 0, 0, 0.18);
   --board-light: #E6D5B8;
   --board-dark: #7A4B2A;
 
@@ -40,7 +44,7 @@
   --gold: var(--brass);
   --danger: #9B2C2C;
   --info: #1E4632;
-  --warn: #9A6316;
+  --warn: #8A530B;
   --shadow: 0 2px 4px rgba(0, 0, 0, 0.45);
 }
 
@@ -49,30 +53,43 @@
   --wood-deep: #23150D;
   --wood-mid: #3A2315;
   --wood-bezel: #3A2315;
-  --text-on-wood: #F5EBD6;
-  --text-muted-wood: #C6B293;
+  --text-on-wood: #FFF8EC;
+  --text-muted-wood: #E2D0B4;
+  --wood-accent: #DFBE7B;
+  --wood-text-shadow: 0 1px 3px rgba(0, 0, 0, 0.65);
+  --wood-scrim: rgba(0, 0, 0, 0.16);
+  --velvet-scrim: rgba(0, 0, 0, 0.18);
   --board-light: #E6D5B8;
   --board-dark: #7A4B2A;
 }
 
 /* 2. Golden English Oak */
 [data-wood-theme="oak"] {
-  --wood-deep: #5E3A18;
-  --wood-mid: #8B5A2B;
-  --wood-bezel: #8B5A2B;
-  --text-on-wood: #F5EBD6;
-  --text-muted-wood: #E2CCA8;
+  --wood-deep: #4A2B10;
+  --wood-mid: #734820;
+  --wood-bezel: #734820;
+  --text-on-wood: #FFF9EE;
+  --text-muted-wood: #F3E2C2;
+  --wood-accent: #FFE099;
+  --wood-text-shadow: 0 1px 4px rgba(20, 10, 2, 0.85);
+  --wood-scrim: rgba(34, 18, 5, 0.44);
+  --velvet-scrim: rgba(32, 16, 4, 0.46);
   --board-light: #F2E5CE;
   --board-dark: #A86F38;
 }
 
 /* 3. Nordic Pale Maple (Daylight Mode) */
 [data-wood-theme="maple"] {
-  --wood-deep: #C2A47C;
-  --wood-mid: #D8C09E;
-  --wood-bezel: #9E7B52;
-  --text-on-wood: #261B12;
-  --text-muted-wood: #4A3726;
+  --wood-deep: #D2B892;
+  --wood-mid: #E2CCA8;
+  --wood-bezel: #8C6942;
+  --brass: #8F6D38;
+  --text-on-wood: #170F08;
+  --text-muted-wood: #2E1F13;
+  --wood-accent: #1E4632;
+  --wood-text-shadow: 0 1px 0 rgba(255, 248, 232, 0.65);
+  --wood-scrim: rgba(247, 239, 224, 0.30);
+  --velvet-scrim: rgba(247, 239, 224, 0.38);
   --board-light: #F7EFE0;
   --board-dark: #B58958;
 }
@@ -82,8 +99,12 @@
   --wood-deep: #141312;
   --wood-mid: #22201E;
   --wood-bezel: #22201E;
-  --text-on-wood: #F5EBD6;
-  --text-muted-wood: #C6B293;
+  --text-on-wood: #FFF8EC;
+  --text-muted-wood: #DDD0BA;
+  --wood-accent: #E2C382;
+  --wood-text-shadow: 0 1px 3px rgba(0, 0, 0, 0.75);
+  --wood-scrim: rgba(0, 0, 0, 0.22);
+  --velvet-scrim: rgba(0, 0, 0, 0.22);
   --board-light: #E8DEC8;
   --board-dark: #363330;
 }
@@ -93,8 +114,12 @@
   --wood-deep: #3B1410;
   --wood-mid: #541E17;
   --wood-bezel: #541E17;
-  --text-on-wood: #F5EBD6;
-  --text-muted-wood: #D8BCA8;
+  --text-on-wood: #FFF7EB;
+  --text-muted-wood: #EAD2C0;
+  --wood-accent: #E5C480;
+  --wood-text-shadow: 0 1px 3px rgba(0, 0, 0, 0.7);
+  --wood-scrim: rgba(24, 6, 4, 0.26);
+  --velvet-scrim: rgba(24, 6, 4, 0.26);
   --board-light: #EFE0C9;
   --board-dark: #78281F;
 }
@@ -106,6 +131,10 @@
   --wood-bezel: #000000;
   --text-on-wood: #FFFFFF;
   --text-muted-wood: #FACC15;
+  --wood-accent: #FFD700;
+  --wood-text-shadow: none;
+  --wood-scrim: transparent;
+  --velvet-scrim: transparent;
   --parchment: #000000;
   --parchment-alt: #141414;
   --forest: #FFD700;
@@ -214,28 +243,45 @@ option {
 .sah-wood-bg {
   background-color: var(--wood-deep);
   background-image:
-    radial-gradient(ellipse 75% 65% at 50% 35%, rgba(255, 224, 170, 0.08) 0%, transparent 55%, rgba(0, 0, 0, 0.44) 100%),
+    linear-gradient(var(--wood-scrim), var(--wood-scrim)),
+    radial-gradient(ellipse 75% 65% at 50% 35%, rgba(255, 224, 170, 0.06) 0%, transparent 55%, rgba(0, 0, 0, 0.36) 100%),
     var(--wood-bg-img);
-  background-size: cover, cover;
-  background-position: center, center;
-  background-repeat: no-repeat, no-repeat;
+  background-size: cover, cover, cover;
+  background-position: center, center, center;
+  background-repeat: no-repeat, no-repeat, no-repeat;
   background-attachment: fixed;
   color: var(--text-on-wood);
+}
+
+.sah-wood-bg h1,
+.sah-wood-bg main > div > div > p,
+.sah-velvet-menu {
+  text-shadow: var(--wood-text-shadow);
 }
 
 /* Blender-rendered plush velvet texture with soft warm glow — applied ONLY to the menu sidebar */
 .sah-velvet-menu {
   background-color: var(--wood-deep);
   background-image:
-    radial-gradient(ellipse 105% 58% at 56% 32%, rgba(242, 206, 138, 0.24) 0%, rgba(204, 158, 86, 0.09) 46%, rgba(0, 0, 0, 0.36) 100%),
+    linear-gradient(var(--velvet-scrim), var(--velvet-scrim)),
+    radial-gradient(ellipse 105% 58% at 56% 32%, rgba(242, 206, 138, 0.14) 0%, rgba(204, 158, 86, 0.05) 46%, rgba(0, 0, 0, 0.28) 100%),
     var(--velvet-menu-img);
-  background-size: 100% 100%, cover;
-  background-position: center, center;
-  background-repeat: no-repeat, no-repeat;
+  background-size: 100% 100%, 100% 100%, cover;
+  background-position: center, center, center;
+  background-repeat: no-repeat, no-repeat, no-repeat;
   box-shadow:
     inset -1px 0 0 rgba(212, 180, 117, 0.42),
-    inset 0 0 42px rgba(212, 175, 105, 0.16),
-    4px 0 24px rgba(0, 0, 0, 0.55);
+    inset 0 0 36px rgba(212, 175, 105, 0.12),
+    4px 0 24px rgba(0, 0, 0, 0.45);
+}
+
+[data-wood-theme="maple"] .sah-velvet-menu {
+  background-image:
+    linear-gradient(var(--velvet-scrim), var(--velvet-scrim)),
+    var(--velvet-menu-img);
+  box-shadow:
+    inset -1px 0 0 rgba(143, 109, 56, 0.55),
+    4px 0 18px rgba(38, 27, 18, 0.18);
 }
 
 [data-theme="high-contrast"] .sah-wood-bg,
@@ -243,6 +289,7 @@ option {
   background-image: none;
   background-color: #000000;
   box-shadow: none;
+  text-shadow: none;
 }
 
 /* Double-Ruled Parchment Cards */
@@ -250,6 +297,7 @@ option {
   position: relative;
   background-color: var(--parchment);
   color: var(--ink);
+  text-shadow: none;
   border: 1.5px solid var(--brass);
   border-radius: 4px;
   box-shadow:
@@ -268,6 +316,7 @@ option {
 .sah-btn-ghost {
   background-color: var(--parchment);
   color: var(--ink);
+  text-shadow: none;
   border: 1.5px solid var(--brass);
   border-radius: 4px;
   font-family: 'Cinzel', Georgia, serif;
@@ -304,6 +353,7 @@ option {
 .sah-btn-primary {
   background-color: var(--forest);
   color: var(--accent-fg);
+  text-shadow: none;
   border: 1.5px solid var(--brass-bright);
   border-radius: 4px;
   font-family: 'Cinzel', Georgia, serif;
@@ -338,6 +388,7 @@ option {
 .sah-input {
   background-color: var(--parchment-alt);
   color: var(--ink);
+  text-shadow: none;
   border: 1.5px solid var(--brass);
   border-radius: 4px;
   outline: none;

@@ -31,7 +31,16 @@ import { triggerHaptic } from '../lib/haptics';
 import { loadOfflineStats, recordOfflinePuzzleAttempt } from '../lib/offlineArchive';
 import { formatMoveForSpeech, speakQueued, waitForSpeechIdle } from '../lib/voice';
 
-type DifficultyFilter = 'all' | 'easy' | 'medium' | 'hard';
+type DifficultyFilter = 'all' | 'easy' | 'medium' | 'hard' | 'veryhard';
+
+function shufflePuzzles<T>(items: T[]): T[] {
+  const arr = [...items];
+  for (let i = arr.length - 1; i > 0; i--) {
+    const j = Math.floor(Math.random() * (i + 1));
+    [arr[i], arr[j]] = [arr[j], arr[i]];
+  }
+  return arr;
+}
 interface MissedPuzzleEntry {
   id: string;
   missedAt: number;
@@ -175,7 +184,8 @@ export const PuzzlesPage: React.FC = () => {
       if (th !== 'all' && !p.themes.includes(th)) return false;
       if (diff === 'easy' && p.rating >= 1100) return false;
       if (diff === 'medium' && (p.rating < 1100 || p.rating > 1650)) return false;
-      if (diff === 'hard' && p.rating <= 1650) return false;
+      if (diff === 'hard' && (p.rating <= 1650 || p.rating > 2000)) return false;
+      if (diff === 'veryhard' && p.rating <= 2000) return false;
       return true;
     });
   }, []);
@@ -183,7 +193,8 @@ export const PuzzlesPage: React.FC = () => {
   useEffect(() => {
     if (mode === 'retry') return;
     const filtered = filterCatalog(theme, difficulty);
-    setPuzzles(filtered.length ? filtered : LICHESS_PUZZLES);
+    const pool = filtered.length ? filtered : LICHESS_PUZZLES;
+    setPuzzles(shufflePuzzles(pool));
     setIndex(0);
   }, [theme, difficulty, mode, filterCatalog]);
 
@@ -276,7 +287,7 @@ export const PuzzlesPage: React.FC = () => {
         setLastDelta(null);
         setPuzzles([dailyItem, ...LICHESS_PUZZLES]);
         setIndex(0);
-        setDailyNotice('Live from Lichess');
+        setDailyNotice(t.puzzles.liveFromLichess);
         setDailyLoading(false);
         return;
       }
@@ -285,10 +296,10 @@ export const PuzzlesPage: React.FC = () => {
       const dayNum = Math.floor(Date.now() / 86_400_000);
       const fallback = LICHESS_PUZZLES[dayNum % LICHESS_PUZZLES.length] ?? LICHESS_PUZZLES[0];
       loadPuzzle(fallback);
-      setDailyNotice('Offline fallback (featured puzzle)');
+      setDailyNotice(t.puzzles.offlineFallback);
       setDailyLoading(false);
     }
-  }, [loadPuzzle]);
+  }, [loadPuzzle, t.puzzles.liveFromLichess, t.puzzles.offlineFallback]);
 
   const startMode = (m: PuzzleMode) => {
     setMode(m);
@@ -377,6 +388,7 @@ export const PuzzlesPage: React.FC = () => {
         c.isCheckmate());
 
     if (match) {
+      setShowHint(false);
       setChess(c);
       playChessSound(c.isCheckmate() ? 'end' : 'move', settings.soundEnabled);
       triggerHaptic(c.isCheckmate() ? 'success' : 'move', settings.hapticsEnabled);
@@ -527,10 +539,10 @@ export const PuzzlesPage: React.FC = () => {
       <div className="flex flex-wrap items-center justify-between gap-2.5">
         <div className="flex items-center gap-2.5">
           <h1 className="font-display text-xl font-bold tracking-wider uppercase text-[var(--text-on-wood)] flex items-center gap-2">
-            <Puzzle size={20} className="text-[var(--brass-bright)]" /> {t.puzzles.title}
+            <Puzzle size={20} className="text-[var(--wood-accent)]" /> {t.puzzles.title}
           </h1>
           {dailyNotice && (
-            <span className="px-2 py-0.5 rounded-[4px] bg-[var(--forest)] text-[#F5EBD6] border border-[var(--brass-bright)] font-display text-[10px]">
+            <span className="px-2 py-0.5 rounded-[4px] bg-[var(--forest)] text-[var(--accent-fg)] border border-[var(--brass-bright)] font-display text-[10px]">
               {dailyNotice}
             </span>
           )}
@@ -539,7 +551,7 @@ export const PuzzlesPage: React.FC = () => {
         <div className="flex flex-wrap gap-1.5 text-xs">
           {[
             { id: 'rated', label: t.puzzles.rated, icon: Puzzle },
-            { id: 'daily', label: dailyLoading ? 'Daily…' : t.puzzles.daily, icon: Flame },
+            { id: 'daily', label: dailyLoading ? t.puzzles.dailyLoading : t.puzzles.daily, icon: Flame },
             { id: 'storm', label: t.puzzles.storm, icon: Zap },
             { id: 'streak', label: t.puzzles.streak, icon: Flame },
             { id: 'rush3', label: `${t.puzzles.rush3} (${rushBest})`, icon: Timer },
@@ -551,7 +563,7 @@ export const PuzzlesPage: React.FC = () => {
               <button
                 key={m.id}
                 onClick={() => startMode(m.id as PuzzleMode)}
-                className={`px-2.5 py-1.5 flex items-center gap-1.5 cursor-pointer transition ${
+                className={`px-3 py-2 min-h-[36px] flex items-center gap-1.5 cursor-pointer transition ${
                   mode === m.id ? 'sah-btn-active' : 'sah-btn'
                 }`}
               >
@@ -574,12 +586,12 @@ export const PuzzlesPage: React.FC = () => {
               </div>
               <div className="min-w-0">
                 <div className="font-display text-xs font-bold text-[var(--ink)] truncate">
-                  Puzzle <span className="text-[var(--forest)]">#{currentPuzzle.id.slice(0, 8)}</span>
+                  {t.puzzles.puzzleLabel} <span className="text-[var(--forest)]">#{currentPuzzle.id.slice(0, 8)}</span>
                 </div>
                 <div className="font-body text-xs text-[var(--ink-muted)]">
-                  Rating:{' '}
+                  {t.puzzles.ratingLabel}{' '}
                   <strong className="sah-clock text-[var(--ink)]">
-                    {feedback === 'solved' || feedback === 'resigned' ? currentPuzzle.rating : 'hidden'}
+                    {feedback === 'solved' || feedback === 'resigned' ? currentPuzzle.rating : t.puzzles.hidden}
                   </strong>
                 </div>
                 <div className="font-body text-[11px] text-[var(--ink-muted)] truncate">
@@ -615,12 +627,12 @@ export const PuzzlesPage: React.FC = () => {
               >
                 <span
                   className={`absolute top-0.5 w-3.5 h-3.5 rounded-full transition-all ${
-                    ratedEnabled ? 'left-5 bg-[#F5EBD6]' : 'left-0.5 bg-[var(--ink-muted)]'
+                    ratedEnabled ? 'left-5 bg-[var(--accent-fg)]' : 'left-0.5 bg-[var(--ink-muted)]'
                   }`}
                 />
               </button>
               <span className="font-display text-xs font-bold text-[var(--ink)]">
-                {ratedEnabled ? t.puzzles.rated : 'Casual'}
+                {ratedEnabled ? t.puzzles.rated : t.puzzles.casual}
               </span>
               {lastDelta !== null && (
                 <span
@@ -637,7 +649,7 @@ export const PuzzlesPage: React.FC = () => {
                 {displayRating}
               </div>
               <div className="font-display text-[10px] uppercase tracking-wider text-[var(--ink-muted)]">
-                {user ? t.puzzles.yourPuzzle : 'Local Puzzle Rating'}
+                {user ? t.puzzles.yourPuzzle : t.puzzles.localRating}
               </div>
             </div>
           </div>
@@ -645,28 +657,28 @@ export const PuzzlesPage: React.FC = () => {
           {/* Card 3: Puzzle Themes */}
           <div className="sah-card p-3.5 space-y-2.5">
             <div className="flex items-center justify-between gap-2">
-              <div className="font-display text-xs font-bold text-[var(--forest)]">« Puzzle Themes</div>
+              <div className="font-display text-xs font-bold text-[var(--forest)]">{t.puzzles.themesHeader}</div>
               <button
                 type="button"
                 onClick={() => startMode(mode === 'retry' ? 'rated' : 'retry')}
                 disabled={missedQueue.length === 0 && mode !== 'retry'}
-                className={`px-2 py-0.5 text-[10px] cursor-pointer disabled:opacity-45 ${
+                className={`px-3 py-1.5 min-h-[34px] text-[11px] cursor-pointer disabled:opacity-45 ${
                   mode === 'retry' ? 'sah-btn-active' : 'sah-btn'
                 }`}
               >
-                Missed ({missedQueue.length})
+                {t.puzzles.missed} ({missedQueue.length})
               </button>
             </div>
             <p className="font-body text-xs text-[var(--ink-muted)] leading-snug">
-              A mix of tactical motifs — pick a theme below or train everything like real games.
+              {t.puzzles.themesDesc}
             </p>
-            <div className="flex flex-wrap gap-1">
+            <div className="flex flex-wrap gap-1.5">
               {allThemes.slice(0, 10).map((th) => (
                 <button
                   key={th}
                   type="button"
                   onClick={() => setTheme(th)}
-                  className={`px-2 py-0.5 text-[10px] capitalize cursor-pointer ${
+                  className={`px-2.5 py-1.5 min-h-[34px] text-[11px] capitalize cursor-pointer ${
                     theme === th ? 'sah-btn-active' : 'sah-btn'
                   }`}
                 >
@@ -692,30 +704,31 @@ export const PuzzlesPage: React.FC = () => {
               >
                 <span
                   className={`absolute top-0.5 w-3.5 h-3.5 rounded-full transition-all ${
-                    jumpNext ? 'left-5 bg-[#F5EBD6]' : 'left-0.5 bg-[var(--ink-muted)]'
+                    jumpNext ? 'left-5 bg-[var(--accent-fg)]' : 'left-0.5 bg-[var(--ink-muted)]'
                   }`}
                 />
               </button>
               <span className="font-body text-xs font-semibold text-[var(--ink)] leading-tight">
-                Jump to next puzzle immediately
+                {t.puzzles.jumpNextImmediate}
               </span>
             </label>
 
             <div className="flex items-center justify-between gap-2">
-              <span className="font-body text-xs text-[var(--ink-muted)] shrink-0">Difficulty level</span>
+              <span className="font-body text-xs text-[var(--ink-muted)] shrink-0">{t.puzzles.difficultyLabel}</span>
               <select
                 value={difficulty}
                 onChange={(e) => {
                   if (mode === 'retry') setMode('rated');
                   setDifficulty(e.target.value as DifficultyFilter);
                 }}
-                aria-label="Difficulty level"
-                className="flex-1 min-w-0 px-2 py-1 rounded-[4px] bg-[var(--parchment-alt)] border border-[var(--brass)] text-xs font-body text-[var(--ink)] cursor-pointer"
+                aria-label={t.puzzles.difficultyLabel}
+                className="flex-1 min-w-0 min-h-[38px] px-3 py-2 rounded-[4px] bg-[var(--parchment-alt)] border border-[var(--brass)] text-xs font-body text-[var(--ink)] cursor-pointer"
               >
-                <option value="all">Normal (All)</option>
-                <option value="easy">Easy (&lt;1100)</option>
-                <option value="medium">Medium (1100–1650)</option>
-                <option value="hard">Hard (&gt;1650)</option>
+                <option value="all">{t.puzzles.diffAll}</option>
+                <option value="easy">{t.puzzles.diffEasy}</option>
+                <option value="medium">{t.puzzles.diffMedium}</option>
+                <option value="hard">{t.puzzles.diffHard}</option>
+                <option value="veryhard">{t.puzzles.diffExpert}</option>
               </select>
             </div>
           </div>
@@ -727,7 +740,7 @@ export const PuzzlesPage: React.FC = () => {
                   {t.puzzles.rushLimitsTitle} <TierBadge tier="plus" />
                 </div>
               </div>
-              <button onClick={() => setActiveTab('settings')} className="sah-btn px-2 py-1 text-[10px] shrink-0">
+              <button onClick={() => setActiveTab('settings')} className="sah-btn px-2.5 py-1.5 min-h-[34px] text-[10px] shrink-0">
                 {t.puzzles.switchTier}
               </button>
             </div>
@@ -773,10 +786,10 @@ export const PuzzlesPage: React.FC = () => {
           {/* Move List Header */}
           <div className="px-3.5 py-2.5 bg-[var(--parchment-alt)] border-b border-[var(--brass)] flex items-center justify-between">
             <span className="font-display text-[11px] font-bold uppercase tracking-wider text-[var(--ink)]">
-              Moves
+              {t.puzzles.movesHeader}
             </span>
             <span className="sah-clock text-[11px] text-[var(--ink-muted)]">
-              {puzzleTimeline.sans.length} ply
+              {puzzleTimeline.sans.length} {t.puzzles.plyUnit}
             </span>
           </div>
 
@@ -784,7 +797,7 @@ export const PuzzlesPage: React.FC = () => {
           <div className="flex-1 overflow-y-auto max-h-[260px] lg:max-h-[300px] divide-y divide-[var(--brass)]/25 text-xs">
             {puzzleTimeline.rows.length === 0 ? (
               <div className="p-4 text-center font-body text-xs text-[var(--ink-muted)]">
-                Make the best move on the board.
+                {t.puzzles.makeBestMove}
               </div>
             ) : (
               puzzleTimeline.rows.map((row) => (
@@ -798,7 +811,7 @@ export const PuzzlesPage: React.FC = () => {
                       onClick={() => setViewPly(row.whiteIdx! + 1 === maxPly ? null : row.whiteIdx! + 1)}
                       className={`px-2.5 py-1.5 text-left sah-clock font-semibold cursor-pointer transition ${
                         activePly === row.whiteIdx + 1
-                          ? 'bg-[var(--forest)] text-[#F5EBD6]'
+                          ? 'bg-[var(--forest)] text-[var(--accent-fg)]'
                           : 'text-[var(--ink)] hover:bg-[var(--parchment-alt)]'
                       }`}
                     >
@@ -813,7 +826,7 @@ export const PuzzlesPage: React.FC = () => {
                       onClick={() => setViewPly(row.blackIdx! + 1 === maxPly ? null : row.blackIdx! + 1)}
                       className={`px-2.5 py-1.5 text-left sah-clock font-semibold cursor-pointer transition ${
                         activePly === row.blackIdx + 1
-                          ? 'bg-[var(--forest)] text-[#F5EBD6]'
+                          ? 'bg-[var(--forest)] text-[var(--accent-fg)]'
                           : 'text-[var(--ink)] hover:bg-[var(--parchment-alt)]'
                       }`}
                     >
@@ -830,7 +843,7 @@ export const PuzzlesPage: React.FC = () => {
           {/* Turn Prompt / Feedback Box */}
           <div className="p-4 border-t border-[var(--brass)] bg-[var(--parchment)] space-y-3">
             {feedback === 'solved' ? (
-              <div className="p-3 rounded-[4px] bg-[var(--forest)] text-[#F5EBD6] border border-[var(--brass-bright)] space-y-2 text-center">
+              <div className="p-3 rounded-[4px] bg-[var(--forest)] text-[var(--accent-fg)] border border-[var(--brass-bright)] space-y-2 text-center">
                 <div className="font-display font-bold text-sm flex items-center justify-center gap-1.5">
                   <CheckCircle2 size={17} /> {t.puzzles.solved}{' '}
                   {lastDelta !== null ? `(${lastDelta >= 0 ? '+' : ''}${lastDelta})` : ''}
@@ -838,9 +851,9 @@ export const PuzzlesPage: React.FC = () => {
                 <button
                   type="button"
                   onClick={nextPuzzle}
-                  className="sah-btn w-full py-1.5 text-xs font-bold cursor-pointer"
+                  className="sah-btn w-full py-2 min-h-[38px] text-xs font-bold cursor-pointer"
                 >
-                  Jump to Next Puzzle →
+                  {t.puzzles.jumpNextPuzzle}
                 </button>
               </div>
             ) : feedback === 'wrong' ? (
@@ -851,7 +864,7 @@ export const PuzzlesPage: React.FC = () => {
                 <button
                   type="button"
                   onClick={() => setFeedback('idle')}
-                  className="sah-btn px-3 py-1 text-xs cursor-pointer"
+                  className="sah-btn px-3 py-1.5 min-h-[36px] text-xs cursor-pointer"
                 >
                   {t.common.retry}
                 </button>
@@ -865,9 +878,9 @@ export const PuzzlesPage: React.FC = () => {
                 <button
                   type="button"
                   onClick={nextPuzzle}
-                  className="sah-btn-active w-full py-1.5 text-xs cursor-pointer"
+                  className="sah-btn-active w-full py-2 min-h-[38px] text-xs cursor-pointer"
                 >
-                  Jump to Next Puzzle →
+                  {t.puzzles.jumpNextPuzzle}
                 </button>
               </div>
             ) : (
@@ -876,9 +889,9 @@ export const PuzzlesPage: React.FC = () => {
                   <ChessPiece color={turnSide} type="k" set={settings.pieceSet} className="w-9 h-9" />
                 </div>
                 <div>
-                  <div className="font-display text-sm font-bold text-[var(--ink)]">Your turn</div>
+                  <div className="font-display text-sm font-bold text-[var(--ink)]">{t.puzzles.yourTurn}</div>
                   <div className="font-body text-xs text-[var(--ink-muted)]">
-                    Find the best move for {turnSide === 'w' ? t.common.white.toLowerCase() : t.common.black.toLowerCase()}.
+                    {turnSide === 'w' ? t.puzzles.findBestMoveWhite : t.puzzles.findBestMoveBlack}
                   </div>
                 </div>
               </div>
@@ -886,19 +899,19 @@ export const PuzzlesPage: React.FC = () => {
 
             {showSolution && (
               <div className="p-2 rounded-[4px] bg-[var(--parchment-alt)] border border-[var(--brass)] text-[11px] font-mono-num text-[var(--ink)]">
-                <span className="font-display font-bold uppercase text-[var(--forest)] mr-1">Solution:</span>
+                <span className="font-display font-bold uppercase text-[var(--forest)] mr-1">{t.puzzles.solutionLabel}</span>
                 {currentPuzzle.moves.slice(stepIdx).join(' ')}
               </div>
             )}
 
             {/* Lichess-style Hint / Solution / Jump actions */}
-            <div className="flex items-center justify-center gap-3 pt-1">
+            <div className="flex items-center justify-center gap-2 pt-1">
               <button
                 type="button"
                 onClick={() => setShowHint(true)}
-                className="font-display text-[11px] font-bold uppercase text-[var(--forest)] hover:underline flex items-center gap-1 cursor-pointer"
+                className="font-display text-[11px] font-bold uppercase text-[var(--forest)] hover:bg-[var(--parchment-alt)] px-3 py-2 min-h-[36px] rounded-[4px] flex items-center gap-1.5 cursor-pointer transition"
               >
-                <Lightbulb size={13} /> Get a Hint
+                <Lightbulb size={14} /> {t.puzzles.getHint}
               </button>
               <span className="text-[var(--brass)]">•</span>
               <button
@@ -907,9 +920,9 @@ export const PuzzlesPage: React.FC = () => {
                   setShowHint(true);
                   setShowSolution((v) => !v);
                 }}
-                className="font-display text-[11px] font-bold uppercase text-[var(--forest)] hover:underline cursor-pointer"
+                className="font-display text-[11px] font-bold uppercase text-[var(--forest)] hover:bg-[var(--parchment-alt)] px-3 py-2 min-h-[36px] rounded-[4px] cursor-pointer transition"
               >
-                {showSolution ? 'Hide Solution' : 'View the Solution'}
+                {showSolution ? t.puzzles.hideSolution : t.puzzles.viewSolution}
               </button>
             </div>
 
@@ -918,16 +931,16 @@ export const PuzzlesPage: React.FC = () => {
                 <button
                   type="button"
                   onClick={nextPuzzle}
-                  className="sah-btn-active py-1.5 text-[11px] cursor-pointer"
+                  className="sah-btn-active py-2 min-h-[38px] text-[11px] cursor-pointer"
                 >
-                  Jump to Next
+                  {t.puzzles.jumpNext}
                 </button>
                 <button
                   type="button"
                   onClick={resignPuzzle}
-                  className="sah-btn py-1.5 text-[11px] text-[var(--danger)] flex items-center justify-center gap-1 cursor-pointer"
+                  className="sah-btn py-2 min-h-[38px] text-[11px] text-[var(--danger)] flex items-center justify-center gap-1 cursor-pointer"
                 >
-                  <Flag size={12} /> {t.common.resign}
+                  <Flag size={13} /> {t.common.resign}
                 </button>
               </div>
             )}
@@ -935,45 +948,45 @@ export const PuzzlesPage: React.FC = () => {
 
           {/* Bottom Replay & Utility Control Bar */}
           <div className="px-2 py-2 bg-[var(--parchment-alt)] border-t border-[var(--brass)] flex items-center justify-between gap-1">
-            <div className="flex items-center gap-0.5">
+            <div className="flex items-center gap-1">
               <button
                 type="button"
-                title="Start"
+                title={t.analyze.startPos}
                 onClick={() => setViewPly(0)}
                 disabled={activePly <= 0}
-                className="p-1.5 rounded-[3px] text-[var(--ink)] hover:bg-[var(--parchment)] disabled:opacity-35 cursor-pointer"
+                className="min-w-[38px] min-h-[38px] flex items-center justify-center rounded-[4px] text-[var(--ink)] hover:bg-[var(--parchment)] disabled:opacity-35 cursor-pointer"
               >
-                <ChevronsLeft size={16} />
+                <ChevronsLeft size={17} />
               </button>
               <button
                 type="button"
-                title="Previous move"
+                title={t.analyze.prevMove}
                 onClick={() => setViewPly(Math.max(0, activePly - 1))}
                 disabled={activePly <= 0}
-                className="p-1.5 rounded-[3px] text-[var(--ink)] hover:bg-[var(--parchment)] disabled:opacity-35 cursor-pointer"
+                className="min-w-[38px] min-h-[38px] flex items-center justify-center rounded-[4px] text-[var(--ink)] hover:bg-[var(--parchment)] disabled:opacity-35 cursor-pointer"
               >
-                <ChevronLeft size={16} />
+                <ChevronLeft size={17} />
               </button>
               <button
                 type="button"
-                title="Next move"
+                title={t.analyze.nextMove}
                 onClick={() => {
                   const next = Math.min(maxPly, activePly + 1);
                   setViewPly(next === maxPly ? null : next);
                 }}
                 disabled={activePly >= maxPly}
-                className="p-1.5 rounded-[3px] text-[var(--ink)] hover:bg-[var(--parchment)] disabled:opacity-35 cursor-pointer"
+                className="min-w-[38px] min-h-[38px] flex items-center justify-center rounded-[4px] text-[var(--ink)] hover:bg-[var(--parchment)] disabled:opacity-35 cursor-pointer"
               >
-                <ChevronRight size={16} />
+                <ChevronRight size={17} />
               </button>
               <button
                 type="button"
-                title="Latest move"
+                title={t.analyze.endPos}
                 onClick={() => setViewPly(null)}
                 disabled={viewPly === null}
-                className="p-1.5 rounded-[3px] text-[var(--ink)] hover:bg-[var(--parchment)] disabled:opacity-35 cursor-pointer"
+                className="min-w-[38px] min-h-[38px] flex items-center justify-center rounded-[4px] text-[var(--ink)] hover:bg-[var(--parchment)] disabled:opacity-35 cursor-pointer"
               >
-                <ChevronsRight size={16} />
+                <ChevronsRight size={17} />
               </button>
             </div>
             <div className="flex items-center gap-1">
@@ -981,17 +994,17 @@ export const PuzzlesPage: React.FC = () => {
                 type="button"
                 title={t.common.flip}
                 onClick={() => setOrientation((o) => (o === 'w' ? 'b' : 'w'))}
-                className="p-1.5 rounded-[3px] text-[var(--ink)] hover:bg-[var(--parchment)] cursor-pointer"
+                className="min-w-[38px] min-h-[38px] flex items-center justify-center rounded-[4px] text-[var(--ink)] hover:bg-[var(--parchment)] cursor-pointer"
               >
-                <RotateCw size={15} />
+                <RotateCw size={16} />
               </button>
               <button
                 type="button"
                 title={t.puzzles.analyze}
                 onClick={() => openInAnalyze({ initialFen: currentPuzzle.fen, moves: [] })}
-                className="p-1.5 rounded-[3px] text-[var(--ink)] hover:bg-[var(--parchment)] cursor-pointer"
+                className="min-w-[38px] min-h-[38px] flex items-center justify-center rounded-[4px] text-[var(--ink)] hover:bg-[var(--parchment)] cursor-pointer"
               >
-                <Microscope size={15} />
+                <Microscope size={16} />
               </button>
             </div>
           </div>

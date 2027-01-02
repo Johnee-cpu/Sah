@@ -37,3 +37,8 @@ Always read this instead of scanning folders with `ls`/`rg`.
 - Proactively remind the user when a conversation is getting long/compacted and it's time to start a new chat.
 - Keep large optional datasets out of `client/public/` unless explicitly approved after flagging mobile bundle size.
 - Run `npm ci && npm run verify` before Cloud Run `--no-build` deploys so local `node_modules` and `server/dist` are present in the uploaded bundle.
+- Never use Slovenian (`sl`) as a TTS fallback for Serbian (`sr`); only use `bs`/`hr`.
+- Always spell out South Slavic (`sr`/`hr`) TTS ranks as cardinal words (`jedan..osam` / `један..осам`) with comma pauses and `pitch = 1.0` (never `<digit>.` which reads as ordinal `prvi`/`drugi`, and never colons).
+- Use `--wood-accent` for icons on wood and `--accent-fg` on `--forest` backgrounds so Pale Maple, Oak, and High Contrast stay readable.
+- Bridge collapsed sidebar hover flyouts flush with `left-full pl-*` so cursor travel never closes the menu.
+- Always shuffle filtered puzzle arrays in `PuzzlesPage` so sessions never repeat index `0`.

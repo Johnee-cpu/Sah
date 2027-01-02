@@ -11,9 +11,11 @@ import {
   type BufferEntryType,
 } from '../lib/clipboardBuffer';
 import { useApp } from '../lib/store';
+import { getPack } from '../lib/i18n';
 
 export const BufferDrawer: React.FC = () => {
-  const { bufferOpen, setBufferOpen, openInAnalyze, openInPlay, openInStudy } = useApp();
+  const { settings, bufferOpen, setBufferOpen, openInAnalyze, openInPlay, openInStudy } = useApp();
+  const t = getPack(settings.language);
   const [entries, setEntries] = useState<BufferEntry[]>([]);
   const [filter, setFilter] = useState<'all' | BufferEntryType>('all');
   const [newName, setNewName] = useState('');
@@ -47,7 +49,7 @@ export const BufferDrawer: React.FC = () => {
     setEntries(next);
     setNewName('');
     setNewValue('');
-    flash(`Saved ${type.toUpperCase()}`);
+    flash(`${t.buffer.savedLabel} ${type.toUpperCase()}`);
   };
 
   const handlePasteClipboard = async () => {
@@ -55,7 +57,7 @@ export const BufferDrawer: React.FC = () => {
       const text = await navigator.clipboard.readText();
       if (text.trim()) setNewValue(text.trim());
     } catch {
-      flash('Clipboard unavailable');
+      flash(t.buffer.clipboardUnavailable);
     }
   };
 
@@ -64,7 +66,7 @@ export const BufferDrawer: React.FC = () => {
       try {
         new Chess(entry.value);
       } catch {
-        flash('Invalid FEN');
+        flash(t.buffer.invalidFen);
         return;
       }
       if (target === 'analyze') {
@@ -88,7 +90,7 @@ export const BufferDrawer: React.FC = () => {
           openInStudy({ title: entry.name, fen: startFen, pgn: entry.value });
         }
       } catch {
-        flash('Invalid PGN');
+        flash(t.buffer.invalidPgn);
         return;
       }
     }
@@ -100,22 +102,22 @@ export const BufferDrawer: React.FC = () => {
       <aside
         className="w-full max-w-md h-full sah-wood-bg border-l-[1.5px] border-[var(--brass)] flex flex-col p-4 space-y-3 overflow-y-auto"
         onClick={(e) => e.stopPropagation()}
-        aria-label="PGN/FEN Buffer Drawer"
+        aria-label={t.buffer.title}
       >
         <div className="flex items-center justify-between gap-2 pb-2 border-b border-[var(--brass)]/40">
           <div className="flex items-center gap-2">
-            <Clipboard size={18} className="text-[var(--brass-bright)]" />
+            <Clipboard size={18} className="text-[var(--wood-accent)]" />
             <h2 className="font-display text-base font-bold uppercase tracking-wider text-[var(--text-on-wood)]">
-              PGN / FEN Buffer
+              {t.buffer.title}
             </h2>
           </div>
           <button
             type="button"
             onClick={() => setBufferOpen(false)}
-            className="sah-btn p-1.5"
-            aria-label="Close buffer drawer"
+            className="sah-btn min-w-[36px] min-h-[36px] flex items-center justify-center p-2"
+            aria-label={t.common.close}
           >
-            <X size={15} />
+            <X size={16} />
           </button>
         </div>
 
@@ -125,24 +127,24 @@ export const BufferDrawer: React.FC = () => {
             <input
               value={newName}
               onChange={(e) => setNewName(e.target.value)}
-              placeholder="Label (optional)"
-              className="sah-input flex-1 px-2.5 py-1.5"
+              placeholder={t.buffer.labelPlaceholder}
+              className="sah-input flex-1 px-2.5 py-2"
             />
-            <button type="button" onClick={handlePasteClipboard} className="sah-btn px-2.5 py-1.5">
-              Paste
+            <button type="button" onClick={handlePasteClipboard} className="sah-btn px-3 py-2 min-h-[36px]">
+              {t.buffer.paste}
             </button>
           </div>
           <textarea
             rows={2}
             value={newValue}
             onChange={(e) => setNewValue(e.target.value)}
-            placeholder="Paste FEN or PGN..."
-            className="sah-input w-full px-2.5 py-1.5 font-mono-num"
+            placeholder={t.buffer.pastePlaceholder}
+            className="sah-input w-full px-2.5 py-2 font-mono-num"
           />
           <div className="flex items-center justify-between gap-2">
             <span className="font-body text-[var(--ink-muted)]">{notice}</span>
-            <button type="submit" className="sah-btn-active px-3 py-1.5 flex items-center gap-1">
-              <Plus size={13} /> Save
+            <button type="submit" className="sah-btn-active px-3.5 py-2 min-h-[36px] flex items-center gap-1">
+              <Plus size={14} /> {t.buffer.save}
             </button>
           </div>
         </form>
@@ -154,9 +156,9 @@ export const BufferDrawer: React.FC = () => {
               key={f}
               type="button"
               onClick={() => setFilter(f)}
-              className={`px-3 py-1 ${filter === f ? 'sah-btn-active' : 'sah-btn'}`}
+              className={`px-3 py-1.5 min-h-[36px] ${filter === f ? 'sah-btn-active' : 'sah-btn'}`}
             >
-              {f === 'all' ? `All (${entries.length})` : f.toUpperCase()}
+              {f === 'all' ? `${t.common.all} (${entries.length})` : f.toUpperCase()}
             </button>
           ))}
         </div>
@@ -165,7 +167,7 @@ export const BufferDrawer: React.FC = () => {
         <div className="flex-1 space-y-2 overflow-y-auto pr-0.5">
           {filtered.length === 0 ? (
             <div className="sah-card p-6 text-center font-body text-sm text-[var(--ink-muted)]">
-              No saved {filter === 'all' ? 'FEN/PGN entries' : filter.toUpperCase()} yet.
+              {filter === 'all' ? t.buffer.emptyAll : t.buffer.emptyTyped}
             </div>
           ) : (
             filtered.map((entry) => (
@@ -176,7 +178,7 @@ export const BufferDrawer: React.FC = () => {
                       <input
                         value={editingName}
                         onChange={(e) => setEditingName(e.target.value)}
-                        className="sah-input flex-1 px-2 py-1"
+                        className="sah-input flex-1 px-2 py-1.5"
                         autoFocus
                       />
                       <button
@@ -185,14 +187,14 @@ export const BufferDrawer: React.FC = () => {
                           setEntries(renameBufferEntry(entry.id, editingName));
                           setEditingId(null);
                         }}
-                        className="sah-btn-active px-2 py-1"
+                        className="sah-btn-active px-3 py-1.5 min-h-[34px]"
                       >
                         OK
                       </button>
                     </div>
                   ) : (
                     <div className="flex items-center gap-1.5 min-w-0">
-                      <span className="px-1.5 py-0.5 rounded-[3px] font-display text-[9px] uppercase bg-[var(--forest)] text-[#F5EBD6] border border-[var(--brass-bright)] shrink-0">
+                      <span className="px-1.5 py-0.5 rounded-[3px] font-display text-[9px] uppercase bg-[var(--forest)] text-[var(--accent-fg)] border border-[var(--brass-bright)] shrink-0">
                         {entry.type}
                       </span>
                       <span className="font-display font-bold truncate text-[var(--ink)]">{entry.name}</span>
@@ -201,33 +203,36 @@ export const BufferDrawer: React.FC = () => {
                   <div className="flex items-center gap-1 shrink-0">
                     <button
                       type="button"
-                      title="Copy"
+                      title={t.buffer.copy}
+                      aria-label={t.buffer.copy}
                       onClick={() => {
                         navigator.clipboard?.writeText(entry.value).catch(() => {});
-                        flash('Copied!');
+                        flash(t.buffer.copied);
                       }}
-                      className="sah-btn p-1"
+                      className="sah-btn min-w-[34px] min-h-[34px] flex items-center justify-center p-1.5"
                     >
-                      <Copy size={12} />
+                      <Copy size={14} />
                     </button>
                     <button
                       type="button"
-                      title="Rename"
+                      title={t.buffer.rename}
+                      aria-label={t.buffer.rename}
                       onClick={() => {
                         setEditingId(entry.id);
                         setEditingName(entry.name);
                       }}
-                      className="sah-btn p-1"
+                      className="sah-btn min-w-[34px] min-h-[34px] flex items-center justify-center p-1.5"
                     >
-                      <Pencil size={12} />
+                      <Pencil size={14} />
                     </button>
                     <button
                       type="button"
-                      title="Delete"
+                      title={t.buffer.delete}
+                      aria-label={t.buffer.delete}
                       onClick={() => setEntries(deleteBufferEntry(entry.id))}
-                      className="sah-btn p-1"
+                      className="sah-btn min-w-[34px] min-h-[34px] flex items-center justify-center p-1.5"
                     >
-                      <Trash2 size={12} />
+                      <Trash2 size={14} />
                     </button>
                   </div>
                 </div>
@@ -235,14 +240,14 @@ export const BufferDrawer: React.FC = () => {
                   {entry.value}
                 </div>
                 <div className="grid grid-cols-3 gap-1.5">
-                  <button type="button" onClick={() => handleLoad(entry, 'analyze')} className="sah-btn py-1 flex items-center justify-center gap-1 text-[10px]">
-                    <Microscope size={11} /> Analyze
+                  <button type="button" onClick={() => handleLoad(entry, 'analyze')} className="sah-btn py-2 min-h-[36px] flex items-center justify-center gap-1 text-[10px]">
+                    <Microscope size={12} /> {t.buffer.analyze}
                   </button>
-                  <button type="button" onClick={() => handleLoad(entry, 'play')} className="sah-btn py-1 flex items-center justify-center gap-1 text-[10px]">
-                    <Swords size={11} /> Play
+                  <button type="button" onClick={() => handleLoad(entry, 'play')} className="sah-btn py-2 min-h-[36px] flex items-center justify-center gap-1 text-[10px]">
+                    <Swords size={12} /> {t.buffer.play}
                   </button>
-                  <button type="button" onClick={() => handleLoad(entry, 'study')} className="sah-btn py-1 flex items-center justify-center gap-1 text-[10px]">
-                    <BookOpen size={11} /> Study
+                  <button type="button" onClick={() => handleLoad(entry, 'study')} className="sah-btn py-2 min-h-[36px] flex items-center justify-center gap-1 text-[10px]">
+                    <BookOpen size={12} /> {t.buffer.study}
                   </button>
                 </div>
               </div>

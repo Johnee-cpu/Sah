@@ -240,5 +240,5 @@ export type WoodThemeId = 'walnut' | 'oak' | 'maple' | 'ebony' | 'mahogany';
 export type BoardPalette = 'wood' | 'emerald' | 'walnut' | 'slate' | 'ice' | 'mahogany' | 'high-contrast';
 export type PieceSetId = 'staunton' | 'dubrovnik' | 'merida' | 'modern' | 'classic' | 'minimal';
 export type MoveInputMode = 'both' | 'drag' | 'tap' | 'release';
-export type LanguageCode = 'en' | 'de' | 'it' | 'ru' | 'zh' | 'hi' | 'pl' | 'hr' | 'sr' | 'fr' | 'es' | 'cs';
+export type LanguageCode = 'en' | 'de' | 'it' | 'ru' | 'zh' | 'hi' | 'pl' | 'hr' | 'sr' | 'es' | 'cs';
 

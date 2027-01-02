@@ -772,17 +772,17 @@ export const LearnPage: React.FC<{ mode?: 'learn' | 'openings' }> = ({ mode = 'l
           <h1 className="font-display text-2xl font-bold tracking-wider uppercase text-[var(--text-on-wood)] flex items-center gap-2">
             {mode === 'openings' ? (
               <>
-                <Compass size={24} className="text-[var(--brass-bright)]" /> Openings
+                <Compass size={24} className="text-[var(--wood-accent)]" /> {t.nav.openings}
               </>
             ) : (
               <>
-                <GraduationCap size={24} className="text-[var(--brass-bright)]" /> {t.learn.title}
+                <GraduationCap size={24} className="text-[var(--wood-accent)]" /> {t.learn.title}
               </>
             )}
           </h1>
           <p className="font-body text-sm text-[var(--text-muted-wood)]">
             {mode === 'openings'
-              ? `Unified Opening Trainer & Explorer — all ${TRAINABLE_OPENINGS.length.toLocaleString()} ECO openings intact.`
+              ? `${t.learn.openingTrainer} & ${t.learn.explorer} (${TRAINABLE_OPENINGS.length.toLocaleString()})`
               : t.learn.subtitle}
           </p>
         </div>
@@ -1234,7 +1234,7 @@ export const LearnPage: React.FC<{ mode?: 'learn' | 'openings' }> = ({ mode = 'l
                       onClick={() => void loadProPlayerGames(proSource, handle)}
                       className={`px-2 py-0.5 text-[10px] rounded-[3px] border cursor-pointer ${
                         proUsername === handle
-                          ? 'bg-[var(--forest)] text-[#F5EBD6] border-[var(--brass-bright)]'
+                          ? 'bg-[var(--forest)] text-[var(--accent-fg)] border-[var(--brass-bright)]'
                           : 'bg-[var(--parchment-alt)] text-[var(--ink)] border-[var(--brass)]/60 hover:bg-[var(--card-hover)]'
                       }`}
                     >
@@ -1455,7 +1455,7 @@ export const LearnPage: React.FC<{ mode?: 'learn' | 'openings' }> = ({ mode = 'l
                                 onClick={() => setStudyPly(idx + 1)}
                                 className={`px-1.5 py-0.5 rounded-[3px] cursor-pointer ${
                                   studyPly === idx + 1
-                                    ? 'bg-[var(--forest)] text-[#F5EBD6] font-bold'
+                                    ? 'bg-[var(--forest)] text-[var(--accent-fg)] font-bold'
                                     : 'hover:bg-[var(--card-hover)] text-[var(--ink)]'
                                 }`}
                               >
@@ -1690,7 +1690,7 @@ export const LearnPage: React.FC<{ mode?: 'learn' | 'openings' }> = ({ mode = 'l
               {/* Scrollable Opening List with Train Opening next to every Opening Name */}
               <div className="max-h-72 overflow-y-auto space-y-1.5 pr-1">
                 {filteredExplorerOpenings.length === 0 ? (
-                  <p className="text-xs text-[var(--ink-muted)] text-center py-4">No matching openings found.</p>
+                  <p className="text-xs text-[var(--ink-muted)] text-center py-4">{t.learn.noOpeningsFound}</p>
                 ) : (
                   filteredExplorerOpenings.slice(0, 100).map((o) => {
                     const isSelected = (currentOpening?.name || selectedExpOpening?.name) === o.name && (currentOpening?.eco || selectedExpOpening?.eco) === o.eco;
@@ -1729,10 +1729,10 @@ export const LearnPage: React.FC<{ mode?: 'learn' | 'openings' }> = ({ mode = 'l
                             resetTrainer(idx >= 0 ? idx : 0, trainerSide);
                             setSub('trainer');
                           }}
-                          className="sah-btn-active px-2.5 py-1 text-[10px] flex items-center gap-1 shrink-0 cursor-pointer"
-                          title={`Train ${o.name} from move 1`}
+                          className="sah-btn-active px-2.5 py-1.5 min-h-[34px] text-[10px] flex items-center gap-1 shrink-0 cursor-pointer"
+                          title={o.name}
                         >
-                          <Play size={10} /> Train Opening
+                          <Play size={10} /> {t.learn.trainOpening}
                         </button>
                       </div>
                     );
@@ -1775,7 +1775,7 @@ export const LearnPage: React.FC<{ mode?: 'learn' | 'openings' }> = ({ mode = 'l
           </div>
           <div className="lg:col-span-6 sah-card p-6 space-y-4">
             <div className="flex items-center justify-between gap-2 flex-wrap">
-              <h2 className="font-display text-xl font-bold text-[var(--ink)]">Coordinates &amp; Vision Trainer</h2>
+              <h2 className="font-display text-xl font-bold text-[var(--ink)]">{t.learn.coords}</h2>
               <div className="flex gap-1 text-xs">
                 {([30, 60] as const).map((sec) => (
                   <button
@@ -1785,37 +1785,36 @@ export const LearnPage: React.FC<{ mode?: 'learn' | 'openings' }> = ({ mode = 'l
                       setCoordDuration(sec);
                       if (!coordActive) setCoordTime(sec);
                     }}
-                    className={`px-2.5 py-1 ${coordDuration === sec ? 'sah-btn-active' : 'sah-btn'}`}
+                    className={`px-3 py-1.5 min-h-[34px] ${coordDuration === sec ? 'sah-btn-active' : 'sah-btn'}`}
                   >
                     {sec}s
                   </button>
                 ))}
               </div>
             </div>
-            <p className="font-body text-sm text-[var(--ink-muted)]">Click the requested square as quickly as possible before the {coordDuration}-second clock expires.</p>
             <div className="p-6 rounded-[4px] bg-[var(--parchment-alt)] border-[1.5px] border-[var(--brass)] text-center space-y-1">
-              <div className="font-display text-xs uppercase text-[var(--ink-muted)]">Find Square</div>
+              <div className="font-display text-xs uppercase text-[var(--ink-muted)]">{t.learn.findSquare}</div>
               <div className="sah-clock text-5xl font-extrabold text-[var(--forest)]">
                 {coordActive ? coordTarget : '—'}
               </div>
             </div>
             <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 text-center text-xs font-mono-num">
               <div className="p-2 rounded-[4px] bg-[var(--parchment-alt)] border border-[var(--brass)]/60">
-                <div className="text-[10px] text-[var(--ink-muted)]">Score</div>
+                <div className="text-[10px] text-[var(--ink-muted)]">{t.common.score}</div>
                 <div className="text-base font-bold text-[var(--ink)]">{coordScore}</div>
               </div>
               <div className="p-2 rounded-[4px] bg-[var(--parchment-alt)] border border-[var(--brass)]/60">
-                <div className="text-[10px] text-[var(--ink-muted)]">Accuracy</div>
+                <div className="text-[10px] text-[var(--ink-muted)]">{t.learn.accuracy}</div>
                 <div className="text-base font-bold text-[var(--ink)]">
                   {coordAttempts > 0 ? `${Math.round((coordScore / coordAttempts) * 100)}%` : '—'}
                 </div>
               </div>
               <div className="p-2 rounded-[4px] bg-[var(--parchment-alt)] border border-[var(--brass)]/60">
-                <div className="text-[10px] text-[var(--ink-muted)]">Time</div>
+                <div className="text-[10px] text-[var(--ink-muted)]">{t.learn.time}</div>
                 <div className="text-base font-bold text-[var(--ink)]">{coordTime}s</div>
               </div>
               <div className="p-2 rounded-[4px] bg-[var(--parchment-alt)] border border-[var(--brass)]/60">
-                <div className="text-[10px] text-[var(--ink-muted)]">Best ({coordDuration}s)</div>
+                <div className="text-[10px] text-[var(--ink-muted)]">{t.common.best} ({coordDuration}s)</div>
                 <div className="text-base font-bold text-[var(--forest)]">{coordDuration === 30 ? coordBest30 : coordBest60}</div>
               </div>
             </div>

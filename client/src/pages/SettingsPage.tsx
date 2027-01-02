@@ -36,21 +36,19 @@ import { triggerHaptic } from '../lib/haptics';
 
 const WOOD_THEMES: Array<{
   id: WoodThemeId;
-  name: string;
-  subtitle: string;
   woodDeep: string;
   boardDark: string;
   boardLight: string;
 }> = [
-  { id: 'walnut', name: 'Classic Walnut', subtitle: 'Default', woodDeep: '#23150D', boardDark: '#7A4B2A', boardLight: '#E6D5B8' },
-  { id: 'oak', name: 'English Oak', subtitle: 'Warm Gold', woodDeep: '#5E3A18', boardDark: '#A86F38', boardLight: '#F2E5CE' },
-  { id: 'maple', name: 'Pale Maple', subtitle: 'Daylight', woodDeep: '#C2A47C', boardDark: '#B58958', boardLight: '#F7EFE0' },
-  { id: 'ebony', name: 'Midnight Ebony', subtitle: 'OLED Dark', woodDeep: '#141312', boardDark: '#363330', boardLight: '#E8DEC8' },
-  { id: 'mahogany', name: 'Red Mahogany', subtitle: 'Royal Club', woodDeep: '#3B1410', boardDark: '#78281F', boardLight: '#EFE0C9' },
+  { id: 'walnut', woodDeep: '#23150D', boardDark: '#7A4B2A', boardLight: '#E6D5B8' },
+  { id: 'oak', woodDeep: '#5E3A18', boardDark: '#A86F38', boardLight: '#F2E5CE' },
+  { id: 'maple', woodDeep: '#C2A47C', boardDark: '#B58958', boardLight: '#F7EFE0' },
+  { id: 'ebony', woodDeep: '#141312', boardDark: '#363330', boardLight: '#E8DEC8' },
+  { id: 'mahogany', woodDeep: '#3B1410', boardDark: '#78281F', boardLight: '#EFE0C9' },
 ];
 
-const BOARD_PALETTE_IDS: Array<{ id: BoardPalette; locked?: boolean; fallbackLabel?: string }> = [
-  { id: 'wood', fallbackLabel: 'Match Wood Theme' },
+const BOARD_PALETTE_IDS: Array<{ id: BoardPalette; locked?: boolean }> = [
+  { id: 'wood' },
   { id: 'walnut' },
   { id: 'emerald' },
   { id: 'high-contrast' },
@@ -79,7 +77,7 @@ export const SettingsPage: React.FC = () => {
     <div className="max-w-5xl mx-auto space-y-6">
       <div>
         <h1 className="font-display text-2xl flex items-center gap-2 text-[var(--text-on-wood)]">
-          <Settings size={22} className="text-[var(--brass-bright)]" /> {t.settings.title}
+          <Settings size={22} className="text-[var(--wood-accent)]" /> {t.settings.title}
         </h1>
         <p className="font-body text-sm text-[var(--text-muted-wood)]">{t.settings.subtitle}</p>
       </div>
@@ -96,7 +94,7 @@ export const SettingsPage: React.FC = () => {
             {/* 5 Wood Theme Swatches */}
             <div className="space-y-2 text-xs">
               <div className="flex flex-wrap items-center justify-between gap-2">
-                <span className="font-display text-[11px] text-[var(--ink-muted)]">Wood Theme (5 Finishes)</span>
+                <span className="font-display text-[11px] text-[var(--ink-muted)]">{t.settings.woodThemeHeader}</span>
                 <button
                   type="button"
                   onClick={() =>
@@ -105,7 +103,7 @@ export const SettingsPage: React.FC = () => {
                       ...(settings.theme !== 'high-contrast' ? { boardPalette: 'high-contrast' } : { boardPalette: 'wood' }),
                     })
                   }
-                  className={`px-2.5 py-1 rounded-[4px] border-[1.5px] font-display text-[10px] cursor-pointer ${
+                  className={`px-3 py-1.5 min-h-[34px] rounded-[4px] border-[1.5px] font-display text-[10px] cursor-pointer ${
                     settings.theme === 'high-contrast'
                       ? 'bg-black text-yellow-300 border-yellow-300'
                       : 'bg-[var(--parchment-alt)] text-[var(--ink)] border-[var(--brass)]'
@@ -117,6 +115,7 @@ export const SettingsPage: React.FC = () => {
               <div className="grid grid-cols-2 sm:grid-cols-5 gap-2">
                 {WOOD_THEMES.map((wt) => {
                   const active = settings.woodTheme === wt.id && settings.theme !== 'high-contrast';
+                  const loc = t.settings.woodThemes[wt.id];
                   return (
                     <button
                       key={wt.id}
@@ -124,7 +123,7 @@ export const SettingsPage: React.FC = () => {
                       onClick={() => updateSettings({ woodTheme: wt.id, theme: 'dark', boardPalette: 'wood' })}
                       className={`p-2.5 rounded-[4px] border-[1.5px] text-left cursor-pointer transition flex flex-col items-center gap-1.5 ${
                         active
-                          ? 'bg-[var(--forest)] text-[#F5EBD6] border-[var(--brass-bright)] shadow-sm'
+                          ? 'bg-[var(--forest)] text-[var(--accent-fg)] border-[var(--brass-bright)] shadow-sm'
                           : 'bg-[var(--parchment-alt)] text-[var(--ink)] border-[var(--brass)] hover:bg-[var(--card-hover)]'
                       }`}
                     >
@@ -134,21 +133,21 @@ export const SettingsPage: React.FC = () => {
                           background: `linear-gradient(135deg, ${wt.woodDeep} 50%, ${wt.boardDark} 50%)`,
                         }}
                       />
-                      <span className="font-display text-[10px] text-center leading-tight">{wt.name}</span>
-                      <span className="text-[10px] opacity-75">{wt.subtitle}</span>
+                      <span className="font-display text-[10px] text-center leading-tight">{loc.name}</span>
+                      <span className="text-[10px] opacity-80 text-center">{loc.subtitle}</span>
                     </button>
                   );
                 })}
               </div>
             </div>
 
-            {/* Piece Style Toggle: Classic Wood Staunton vs Carved Ivory & Stained Ebony + others */}
+            {/* Piece Style Toggle: Classic Wood Staunton vs Dubrovnik + others */}
             <div className="space-y-2 text-xs">
               <div className="font-display text-[11px] text-[var(--ink-muted)]">{t.settings.pieceSet}</div>
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
                 {([
-                  { id: 'staunton' as PieceSetId, label: 'Classic Staunton', desc: 'Carved ivory & stained ebony tournament set' },
-                  { id: 'dubrovnik' as PieceSetId, label: 'Dubrovnik', desc: 'Wide filigree ivory & ebony with contrasting tops' },
+                  { id: 'staunton' as PieceSetId, label: t.settings.stauntonTitle, desc: t.settings.stauntonDesc },
+                  { id: 'dubrovnik' as PieceSetId, label: t.settings.dubrovnikTitle, desc: t.settings.dubrovnikDesc },
                 ]).map((ps) => {
                   const active = settings.pieceSet === ps.id;
                   return (
@@ -158,12 +157,12 @@ export const SettingsPage: React.FC = () => {
                       onClick={() => updateSettings({ pieceSet: ps.id })}
                       className={`p-2.5 rounded-[4px] border-[1.5px] text-left cursor-pointer transition ${
                         active
-                          ? 'bg-[var(--forest)] text-[#F5EBD6] border-[var(--brass-bright)]'
+                          ? 'bg-[var(--forest)] text-[var(--accent-fg)] border-[var(--brass-bright)]'
                           : 'bg-[var(--parchment-alt)] text-[var(--ink)] border-[var(--brass)] hover:bg-[var(--card-hover)]'
                       }`}
                     >
                       <div className="font-display text-[11px]">{ps.label}</div>
-                      <div className="text-[11px] opacity-80 mt-0.5">{ps.desc}</div>
+                      <div className="text-[11px] opacity-85 mt-0.5">{ps.desc}</div>
                     </button>
                   );
                 })}
@@ -174,9 +173,9 @@ export const SettingsPage: React.FC = () => {
                     key={ps}
                     type="button"
                     onClick={() => updateSettings({ pieceSet: ps })}
-                    className={`py-1.5 rounded-[4px] border-[1.5px] font-display text-[10px] cursor-pointer ${
+                    className={`py-2 min-h-[36px] rounded-[4px] border-[1.5px] font-display text-[10px] cursor-pointer ${
                       settings.pieceSet === ps
-                        ? 'bg-[var(--forest)] text-[#F5EBD6] border-[var(--brass-bright)]'
+                        ? 'bg-[var(--forest)] text-[var(--accent-fg)] border-[var(--brass-bright)]'
                         : 'bg-[var(--parchment-alt)] text-[var(--ink)] border-[var(--brass)]'
                     }`}
                   >
@@ -191,14 +190,17 @@ export const SettingsPage: React.FC = () => {
               <div className="flex flex-wrap gap-2">
                 {BOARD_PALETTE_IDS.map((p) => {
                   const locked = Boolean(p.locked && !extraThemes);
-                  const label = p.fallbackLabel ?? t.settings.palettes[p.id as keyof typeof t.settings.palettes] ?? p.id;
+                  const label =
+                    p.id === 'wood'
+                      ? t.settings.matchWoodTheme
+                      : t.settings.palettes[p.id as keyof typeof t.settings.palettes] ?? p.id;
                   return (
                     <button
                       key={p.id}
                       onClick={() => { if (!locked) updateSettings({ boardPalette: p.id }); }}
-                      className={`px-3 py-1.5 rounded-[4px] border-[1.5px] font-display text-[10px] flex items-center gap-1.5 cursor-pointer ${
+                      className={`px-3 py-2 min-h-[36px] rounded-[4px] border-[1.5px] font-display text-[10px] flex items-center gap-1.5 cursor-pointer ${
                         settings.boardPalette === p.id
-                          ? 'bg-[var(--forest)] text-[#F5EBD6] border-[var(--brass-bright)]'
+                          ? 'bg-[var(--forest)] text-[var(--accent-fg)] border-[var(--brass-bright)]'
                           : 'border-[var(--brass)] bg-[var(--parchment-alt)] text-[var(--ink)]'
                       } ${locked ? 'opacity-60' : ''}`}
                     >
@@ -378,7 +380,7 @@ export const SettingsPage: React.FC = () => {
             {[
               { key: 'premoves' as const, label: t.settings.enablePremoves },
               { key: 'soundEnabled' as const, label: t.settings.soundEffects },
-              { key: 'hapticsEnabled' as const, label: 'Haptic Feedback (Vibration)' },
+              { key: 'hapticsEnabled' as const, label: t.settings.hapticsLabel },
               { key: 'showCoordinates' as const, label: t.settings.showCoordinates },
               { key: 'showLegalMoves' as const, label: t.settings.highlightLegal },
               { key: 'zenMode' as const, label: t.settings.zenFocusMode },
@@ -425,12 +427,12 @@ export const SettingsPage: React.FC = () => {
           <div className="pt-3 border-t border-[var(--border-subtle)] space-y-2.5 text-xs">
             <div className="flex items-center justify-between">
               <span className="font-bold flex items-center gap-1.5"><Cpu size={14} className="text-[var(--accent)]" /> {t.settings.stockfishOfflineTitle}</span>
-              <span className={`px-2 py-0.5 rounded-full text-[10px] font-bold uppercase ${
+              <span className={`px-2 py-0.5 rounded-full text-[10px] font-bold uppercase border ${
                 sfStatus === 'ready'
-                  ? 'bg-emerald-500/15 text-emerald-400'
+                  ? 'bg-[var(--forest)]/15 text-[var(--forest)] border-[var(--forest)]/40'
                   : sfStatus === 'loading'
-                    ? 'bg-amber-500/15 text-amber-400'
-                    : 'bg-[var(--bg-elev)] text-[var(--fg-muted)]'
+                    ? 'bg-amber-600/15 text-[var(--warn)] border-amber-700/40'
+                    : 'bg-[var(--bg-elev)] text-[var(--fg-muted)] border-[var(--border)]'
               }`}>
                 {sfStatus}
               </span>
@@ -440,25 +442,25 @@ export const SettingsPage: React.FC = () => {
             {/* Configurable SF19 Performance Controls */}
             <div className="grid grid-cols-2 gap-2 text-[11px]">
               <label className="space-y-1">
-                <span className="text-[var(--fg-muted)] block">Depth (10–22)</span>
+                <span className="text-[var(--fg-muted)] block">{t.settings.engineDepthLabel}</span>
                 <select
                   value={settings.engineDepth}
                   onChange={(e) => updateSettings({ engineDepth: Number(e.target.value) })}
-                  className="sah-input w-full px-2 py-1"
+                  className="sah-input w-full px-2 py-1.5"
                 >
                   {[10, 12, 14, 16, 18, 20, 22].map((d) => (
-                    <option key={d} value={d}>Depth {d}</option>
+                    <option key={d} value={d}>{t.settings.engineDepthOption} {d}</option>
                   ))}
                 </select>
               </label>
               <label className="space-y-1">
-                <span className="text-[var(--fg-muted)] block">Move Time</span>
+                <span className="text-[var(--fg-muted)] block">{t.settings.engineMoveTimeLabel}</span>
                 <select
                   value={settings.engineMovetimeMs}
                   onChange={(e) => updateSettings({ engineMovetimeMs: Number(e.target.value) })}
-                  className="sah-input w-full px-2 py-1"
+                  className="sah-input w-full px-2 py-1.5"
                 >
-                  <option value={0}>Use Depth</option>
+                  <option value={0}>{t.settings.engineUseDepth}</option>
                   <option value={500}>0.5s</option>
                   <option value={1000}>1.0s</option>
                   <option value={2000}>2.0s</option>
@@ -466,7 +468,7 @@ export const SettingsPage: React.FC = () => {
                 </select>
               </label>
               <label className="space-y-1">
-                <span className="text-[var(--fg-muted)] block">Hash (MB)</span>
+                <span className="text-[var(--fg-muted)] block">{t.settings.engineHashLabel}</span>
                 <select
                   value={settings.engineHashMb}
                   onChange={(e) => {
@@ -474,7 +476,7 @@ export const SettingsPage: React.FC = () => {
                     updateSettings({ engineHashMb: mb });
                     stockfishClient.setHashMb(mb);
                   }}
-                  className="sah-input w-full px-2 py-1"
+                  className="sah-input w-full px-2 py-1.5"
                 >
                   {[16, 32, 64, 128].map((mb) => (
                     <option key={mb} value={mb}>{mb} MB</option>
@@ -482,14 +484,14 @@ export const SettingsPage: React.FC = () => {
                 </select>
               </label>
               <label className="space-y-1">
-                <span className="text-[var(--fg-muted)] block">MultiPV Lines</span>
+                <span className="text-[var(--fg-muted)] block">{t.settings.engineMultiPvLabel}</span>
                 <select
                   value={settings.engineMultiPv}
                   onChange={(e) => updateSettings({ engineMultiPv: Number(e.target.value) })}
-                  className="sah-input w-full px-2 py-1"
+                  className="sah-input w-full px-2 py-1.5"
                 >
                   {[1, 2, 3, 4, 5].map((n) => (
-                    <option key={n} value={n}>{n} {n === 1 ? 'line' : 'lines'}</option>
+                    <option key={n} value={n}>{n} {n === 1 ? t.settings.lineSingular : t.settings.linePlural}</option>
                   ))}
                 </select>
               </label>
@@ -505,22 +507,22 @@ export const SettingsPage: React.FC = () => {
                 type="button"
                 onClick={() => stockfishClient.restart(settings.engineHashMb)}
                 disabled={sfStatus === 'loading'}
-                className="sah-btn py-2 flex items-center justify-center gap-1"
+                className="sah-btn py-2 min-h-[38px] flex items-center justify-center gap-1"
               >
-                <RefreshCw size={12} className={sfStatus === 'loading' ? 'animate-spin' : ''} /> Restart SF19
+                <RefreshCw size={12} className={sfStatus === 'loading' ? 'animate-spin' : ''} /> {t.settings.restartSf19}
               </button>
               <button
                 type="button"
                 onClick={() => setShowLogModal(true)}
-                className="sah-btn py-2 flex items-center justify-center gap-1"
+                className="sah-btn py-2 min-h-[38px] flex items-center justify-center gap-1"
               >
-                <Terminal size={12} /> UCI Log
+                <Terminal size={12} /> {t.settings.uciLog}
               </button>
             </div>
             <button
               onClick={() => stockfishClient.init(true)}
               disabled={sfStatus === 'ready' || sfStatus === 'loading'}
-              className="sah-btn-ghost w-full py-2"
+              className="sah-btn-ghost w-full py-2 min-h-[38px]"
             >
               {sfStatus === 'ready' ? t.settings.engineReadyCached : sfStatus === 'loading' ? t.settings.loadingWasm : t.settings.preloadStockfish}
             </button>
@@ -533,7 +535,7 @@ export const SettingsPage: React.FC = () => {
           <div className="sah-card w-full max-w-2xl max-h-[80vh] flex flex-col p-4 space-y-3" onClick={(e) => e.stopPropagation()}>
             <div className="flex items-center justify-between gap-2">
               <h3 className="font-display text-sm font-bold uppercase tracking-wider text-[var(--ink)] flex items-center gap-1.5">
-                <Terminal size={15} /> Stockfish 19 UCI Diagnostic Log ({uciLog.length})
+                <Terminal size={15} /> {t.settings.uciLogTitle} ({uciLog.length})
               </h3>
               <div className="flex items-center gap-1.5 text-xs">
                 <button
@@ -542,21 +544,21 @@ export const SettingsPage: React.FC = () => {
                     const text = uciLog.map((l) => `[${l.ts}] ${l.dir.toUpperCase()}: ${l.text}`).join('\n');
                     navigator.clipboard?.writeText(text).catch(() => {});
                   }}
-                  className="sah-btn px-2.5 py-1"
+                  className="sah-btn px-3 py-1.5 min-h-[36px]"
                 >
-                  Copy
+                  {t.settings.copy}
                 </button>
-                <button type="button" onClick={() => stockfishClient.clearLog()} className="sah-btn px-2.5 py-1">
-                  Clear
+                <button type="button" onClick={() => stockfishClient.clearLog()} className="sah-btn px-3 py-1.5 min-h-[36px]">
+                  {t.settings.clear}
                 </button>
-                <button type="button" onClick={() => setShowLogModal(false)} className="sah-btn p-1" aria-label="Close UCI log">
+                <button type="button" onClick={() => setShowLogModal(false)} className="sah-btn min-w-[36px] min-h-[36px] flex items-center justify-center p-2 cursor-pointer" aria-label={t.common.close}>
                   <X size={14} />
                 </button>
               </div>
             </div>
             <div className="flex-1 overflow-y-auto bg-[#1b1612] text-[#f5ebd6] rounded-[4px] border border-[var(--brass)] p-3 font-mono-num text-[11px] space-y-1">
               {uciLog.length === 0 ? (
-                <div className="opacity-60">No UCI traffic recorded yet.</div>
+                <div className="opacity-60">{t.settings.uciLogEmpty}</div>
               ) : (
                 uciLog.map((entry, idx) => (
                   <div key={`${entry.ts}-${idx}`} className="break-all leading-snug">
@@ -574,7 +576,7 @@ export const SettingsPage: React.FC = () => {
               )}
             </div>
             <p className="font-body text-[11px] text-[var(--ink-muted)]">
-              Running Stockfish 19 WASM (cross-platform offline). Optional native multi-threaded SF19 binaries can be added later in Sah-Installers for macOS/Windows desktop builds.
+              {t.settings.uciLogNote}
             </p>
           </div>
         </div>

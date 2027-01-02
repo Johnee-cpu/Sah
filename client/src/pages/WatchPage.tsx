@@ -67,7 +67,7 @@ export const WatchPage: React.FC = () => {
       <div className="flex items-center justify-between gap-3">
         <div>
           <h1 className="font-display text-2xl font-bold tracking-wider uppercase text-[var(--text-on-wood)] flex items-center gap-2">
-            <Radio size={22} className="text-[var(--brass-bright)]" /> {t.watch.title}
+            <Radio size={22} className="text-[var(--wood-accent)]" /> {t.watch.title}
           </h1>
           <p className="font-body text-sm text-[var(--text-muted-wood)]">{t.watch.subtitle}</p>
         </div>
@@ -117,15 +117,15 @@ export const WatchPage: React.FC = () => {
         <section className="space-y-3">
           <div className="flex items-center justify-between">
             <h2 className="font-display text-xs font-bold uppercase tracking-widest text-[var(--text-muted-wood)] flex items-center gap-1.5">
-              <Tv size={14} /> Lichess Live TV ({tvChannels.length})
+              <Tv size={14} /> Lichess TV ({tvChannels.length})
             </h2>
-            {tvMsg && <span className="text-xs text-amber-300">{tvMsg}</span>}
+            {tvMsg && <span className="text-xs text-[var(--wood-accent)] font-semibold">{tvMsg}</span>}
           </div>
           <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
             {tvChannels.map((ch) => (
               <div key={ch.channel} className="sah-card p-3.5 space-y-2 text-xs">
                 <div className="flex items-center justify-between gap-2">
-                  <span className="font-display font-bold uppercase text-[10px] tracking-wider px-1.5 py-0.5 rounded-[3px] bg-[var(--forest)] text-[#F5EBD6] border border-[var(--brass-bright)]">
+                  <span className="font-display font-bold uppercase text-[10px] tracking-wider px-1.5 py-0.5 rounded-[3px] bg-[var(--forest)] text-[var(--accent-fg)] border border-[var(--brass-bright)]">
                     {ch.channel}
                   </span>
                   {ch.rating && <span className="sah-clock text-[11px] text-[var(--ink-muted)]">{ch.rating}</span>}
@@ -138,17 +138,17 @@ export const WatchPage: React.FC = () => {
                     type="button"
                     disabled={tvBusyId === ch.gameId}
                     onClick={() => openTvGame(ch, 'analyze')}
-                    className="sah-btn py-1 text-[10px] flex items-center justify-center gap-1"
+                    className="sah-btn py-1.5 min-h-[34px] text-[10px] flex items-center justify-center gap-1"
                   >
-                    <Microscope size={11} /> Analyze
+                    <Microscope size={11} /> {t.buffer.analyze}
                   </button>
                   <button
                     type="button"
                     disabled={tvBusyId === ch.gameId}
                     onClick={() => openTvGame(ch, 'study')}
-                    className="sah-btn py-1 text-[10px] flex items-center justify-center gap-1"
+                    className="sah-btn py-1.5 min-h-[34px] text-[10px] flex items-center justify-center gap-1"
                   >
-                    <BookOpen size={11} /> Study
+                    <BookOpen size={11} /> {t.buffer.study}
                   </button>
                 </div>
               </div>
@@ -165,7 +165,7 @@ export const WatchPage: React.FC = () => {
             <div key={b.id} className="sah-card p-5 flex flex-col gap-2.5">
               <div className="flex items-start justify-between gap-2">
                 <h3 className="font-display font-bold text-base leading-snug text-[var(--ink)]">{b.name}</h3>
-                <span className="px-2 py-0.5 rounded-[4px] font-display text-[10px] font-bold uppercase tracking-wider shrink-0 bg-[var(--forest)] text-[#F5EBD6] border border-[var(--brass-bright)]">
+                <span className="px-2 py-0.5 rounded-[4px] font-display text-[10px] font-bold uppercase tracking-wider shrink-0 bg-[var(--forest)] text-[var(--accent-fg)] border border-[var(--brass-bright)]">
                   {b.ongoing ? t.common.live : b.source}
                 </span>
               </div>

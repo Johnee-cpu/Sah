@@ -103,9 +103,9 @@ const AppShell: React.FC = () => {
   ];
 
   const toolsNav: Array<{ id: TabId; label: string; icon: LucideIcon }> = [
-    { id: 'openings', label: 'Openings', icon: Compass },
+    { id: 'openings', label: t.nav.openings, icon: Compass },
     { id: 'analyze', label: t.nav.analyze, icon: Microscope },
-    { id: 'board-editor', label: 'Board Editor', icon: Grid3X3 },
+    { id: 'board-editor', label: t.nav.boardEditor, icon: Grid3X3 },
   ];
   const isToolActive = toolsNav.some((item) => item.id === activeTab);
 
@@ -113,6 +113,11 @@ const AppShell: React.FC = () => {
     { id: 'community', label: t.nav.community, icon: Users },
     { id: 'settings', label: t.nav.settings, icon: Settings },
   ];
+
+  const selectTab = (tab: TabId) => {
+    setActiveTab(tab);
+    setToolsOpen(false);
+  };
 
   const logout = async () => {
     try {
@@ -141,28 +146,28 @@ const AppShell: React.FC = () => {
     <div className={`min-h-screen md:h-screen md:overflow-hidden flex sah-wood-bg ${settings.zenMode ? 'zen-active' : ''}`}>
       {showSplash && <SplashScreen onDone={dismissSplash} />}
 
-      {/* Desktop Sidebar (retractable icon rail with hover tooltips) */}
+      {/* Desktop Sidebar (retractable icon rail with generous hitboxes and gap-free Tools flyout) */}
       <aside
         className={`hidden md:flex flex-col shrink-0 sah-velvet-menu border-r-[1.5px] border-[var(--brass)] justify-between zen-hide sticky top-0 h-screen text-[var(--text-on-wood)] transition-all duration-200 relative z-30 ${
-          sidebarCollapsed ? 'w-16 p-2 items-center' : 'w-56 p-3.5'
+          sidebarCollapsed ? 'w-[74px] px-2 py-2.5 items-center' : 'w-56 p-3.5'
         }`}
       >
         {/* Expand / Collapse Toggle */}
         <button
           type="button"
           onClick={toggleSidebar}
-          aria-label={sidebarCollapsed ? 'Expand sidebar' : 'Collapse sidebar'}
-          title={sidebarCollapsed ? 'Expand sidebar' : 'Collapse sidebar'}
-          className="absolute -right-3 top-5 w-6 h-6 rounded-[4px] bg-[var(--parchment)] text-[var(--ink)] border-[1.5px] border-[var(--brass-bright)] shadow-md flex items-center justify-center cursor-pointer hover:bg-[var(--parchment-alt)] transition z-40"
+          aria-label={sidebarCollapsed ? t.nav.expandSidebar : t.nav.collapseSidebar}
+          title={sidebarCollapsed ? t.nav.expandSidebar : t.nav.collapseSidebar}
+          className="absolute -right-4 top-4 w-8 h-8 rounded-[4px] bg-[var(--parchment)] text-[var(--ink)] border-[1.5px] border-[var(--brass-bright)] shadow-md flex items-center justify-center cursor-pointer hover:bg-[var(--parchment-alt)] transition z-40"
         >
-          {sidebarCollapsed ? <ChevronRight size={13} /> : <ChevronLeft size={13} />}
+          {sidebarCollapsed ? <ChevronRight size={16} /> : <ChevronLeft size={16} />}
         </button>
 
         <div className={`space-y-4 w-full ${sidebarCollapsed ? 'flex flex-col items-center' : ''}`}>
           <button
-            onClick={() => setActiveTab('play')}
+            onClick={() => selectTab('play')}
             title="GrandSquare Chess"
-            className={`flex items-center cursor-pointer text-left ${sidebarCollapsed ? 'justify-center p-0.5' : 'gap-2.5 px-1'}`}
+            className={`flex items-center cursor-pointer text-left ${sidebarCollapsed ? 'w-full h-12 justify-center p-1 rounded-[4px] hover:bg-black/10' : 'gap-2.5 px-1'}`}
           >
             <img
               src="/assets/grandsquare-medallion.png"
@@ -172,10 +177,10 @@ const AppShell: React.FC = () => {
             {!sidebarCollapsed && (
               <div className="leading-tight">
                 <div className="font-display text-sm tracking-[0.08em] leading-tight text-[var(--text-on-wood)]">GRANDSQUARE</div>
-                <div className="font-display text-[9px] tracking-[0.18em] text-[var(--brass-bright)]">CHESS</div>
-                <div className="mt-0.5 inline-flex items-center gap-1 px-1.5 py-0.5 rounded-[3px] bg-[var(--forest)] border border-[var(--brass-bright)] text-[9px] font-display text-[#F5EBD6]">
+                <div className="font-display text-[9px] tracking-[0.18em] text-[var(--wood-accent)]">CHESS</div>
+                <div className="mt-0.5 inline-flex items-center gap-1 px-1.5 py-0.5 rounded-[3px] bg-[var(--forest)] border border-[var(--brass-bright)] text-[9px] font-display text-[var(--accent-fg)]">
                   <span className={`w-1.5 h-1.5 rounded-full ${sfStatus === 'ready' ? 'bg-[var(--brass-bright)]' : 'bg-amber-300'}`} />
-                  {sfStatus === 'ready' ? 'SF19' : 'OFFLINE'}
+                  {sfStatus === 'ready' ? 'SF19' : 'LOCAL'}
                 </div>
               </div>
             )}
@@ -188,20 +193,20 @@ const AppShell: React.FC = () => {
               return (
                 <button
                   key={item.id}
-                  onClick={() => setActiveTab(item.id)}
+                  onClick={() => selectTab(item.id)}
                   aria-label={item.label}
                   className={`group relative flex items-center rounded-[4px] font-display text-xs transition cursor-pointer border-[1.5px] ${
-                    sidebarCollapsed ? 'w-10 h-10 justify-center p-0' : 'w-full gap-3 px-3 py-2.5'
+                    sidebarCollapsed ? 'w-full h-12 min-h-[46px] justify-center p-0' : 'w-full min-h-[42px] gap-3 px-3 py-2.5'
                   } ${
                     active
-                      ? 'bg-[var(--forest)] text-[#F5EBD6] border-[var(--brass-bright)] shadow-sm'
-                      : 'bg-transparent border-transparent text-[var(--text-muted-wood)] hover:text-[var(--text-on-wood)] hover:border-[var(--brass)]/40'
+                      ? 'bg-[var(--forest)] text-[var(--accent-fg)] border-[var(--brass-bright)] shadow-sm'
+                      : 'bg-transparent border-transparent text-[var(--text-muted-wood)] hover:text-[var(--text-on-wood)] hover:border-[var(--brass)]/50 hover:bg-black/10'
                   }`}
                 >
-                  <Icon size={17} className="shrink-0" />
+                  <Icon size={sidebarCollapsed ? 20 : 17} className="shrink-0" />
                   {!sidebarCollapsed && <span>{item.label}</span>}
                   {sidebarCollapsed && (
-                    <span className="pointer-events-none opacity-0 group-hover:opacity-100 transition-opacity duration-150 absolute left-full ml-3 px-2.5 py-1 rounded-[4px] bg-[var(--parchment)] text-[var(--ink)] border-[1.5px] border-[var(--brass)] shadow-lg font-display text-[11px] font-bold whitespace-nowrap z-50">
+                    <span className="pointer-events-none opacity-0 group-hover:opacity-100 transition-opacity duration-150 absolute left-full ml-3 px-2.5 py-1.5 rounded-[4px] bg-[var(--parchment)] text-[var(--ink)] border-[1.5px] border-[var(--brass)] shadow-lg font-display text-[11px] font-bold whitespace-nowrap z-50">
                       {item.label}
                     </span>
                   )}
@@ -209,24 +214,29 @@ const AppShell: React.FC = () => {
               );
             })}
 
-            {/* Tools Dropdown */}
-            <div className={`w-full ${sidebarCollapsed ? 'flex flex-col items-center relative group' : ''}`}>
+            {/* Tools Dropdown / Gap-Free Collapsed Flyout */}
+            <div
+              className={`w-full ${sidebarCollapsed ? 'flex flex-col items-center relative group' : ''}`}
+              onMouseLeave={() => {
+                if (sidebarCollapsed) setToolsOpen(false);
+              }}
+            >
               <button
                 type="button"
                 onClick={() => setToolsOpen((o) => !o)}
                 aria-expanded={toolsOpen}
-                aria-label="Tools"
+                aria-label={t.nav.tools}
                 className={`flex items-center rounded-[4px] font-display text-xs transition cursor-pointer border-[1.5px] ${
-                  sidebarCollapsed ? 'w-10 h-10 justify-center p-0' : 'w-full justify-between px-3 py-2.5'
+                  sidebarCollapsed ? 'w-full h-12 min-h-[46px] justify-center p-0' : 'w-full min-h-[42px] justify-between px-3 py-2.5'
                 } ${
-                  isToolActive
-                    ? 'bg-[var(--forest)] text-[#F5EBD6] border-[var(--brass-bright)] shadow-sm'
-                    : 'bg-transparent border-transparent text-[var(--text-muted-wood)] hover:text-[var(--text-on-wood)] hover:border-[var(--brass)]/40'
+                  isToolActive || (sidebarCollapsed && toolsOpen)
+                    ? 'bg-[var(--forest)] text-[var(--accent-fg)] border-[var(--brass-bright)] shadow-sm'
+                    : 'bg-transparent border-transparent text-[var(--text-muted-wood)] hover:text-[var(--text-on-wood)] hover:border-[var(--brass)]/50 hover:bg-black/10'
                 }`}
               >
                 <span className="flex items-center gap-3">
-                  <Wrench size={17} className="shrink-0" />
-                  {!sidebarCollapsed && <span>Tools</span>}
+                  <Wrench size={sidebarCollapsed ? 20 : 17} className="shrink-0" />
+                  {!sidebarCollapsed && <span>{t.nav.tools}</span>}
                 </span>
                 {!sidebarCollapsed && (
                   <ChevronDown size={14} className={`transition-transform ${toolsOpen || isToolActive ? 'rotate-180' : ''}`} />
@@ -234,7 +244,7 @@ const AppShell: React.FC = () => {
               </button>
 
               {!sidebarCollapsed && (toolsOpen || isToolActive) && (
-                <div className="mt-1 ml-4 pl-2.5 border-l border-[var(--brass)]/40 space-y-1">
+                <div className="mt-1 ml-3 pl-2.5 border-l border-[var(--brass)]/50 space-y-1">
                   {toolsNav.map((tool) => {
                     const ToolIcon = tool.icon;
                     const active = activeTab === tool.id;
@@ -243,13 +253,13 @@ const AppShell: React.FC = () => {
                         key={tool.id}
                         type="button"
                         onClick={() => setActiveTab(tool.id)}
-                        className={`w-full flex items-center gap-2.5 px-2.5 py-2 rounded-[4px] font-display text-[11px] transition cursor-pointer border ${
+                        className={`w-full min-h-[38px] flex items-center gap-2.5 px-3 py-2 rounded-[4px] font-display text-[11px] transition cursor-pointer border ${
                           active
-                            ? 'bg-[var(--forest)]/90 text-[#F5EBD6] border-[var(--brass-bright)]'
-                            : 'bg-transparent border-transparent text-[var(--text-muted-wood)] hover:text-[var(--text-on-wood)] hover:border-[var(--brass)]/35'
+                            ? 'bg-[var(--forest)] text-[var(--accent-fg)] border-[var(--brass-bright)]'
+                            : 'bg-transparent border-transparent text-[var(--text-muted-wood)] hover:text-[var(--text-on-wood)] hover:border-[var(--brass)]/45 hover:bg-black/10'
                         }`}
                       >
-                        <ToolIcon size={14} className="shrink-0" />
+                        <ToolIcon size={15} className="shrink-0" />
                         <span>{tool.label}</span>
                       </button>
                     );
@@ -258,51 +268,60 @@ const AppShell: React.FC = () => {
               )}
 
               {sidebarCollapsed && (
-                <div className="hidden group-hover:flex flex-col absolute left-full top-0 ml-2 p-1.5 rounded-[4px] bg-[var(--wood-deep)] border-[1.5px] border-[var(--brass)] shadow-xl z-50 min-w-[150px] space-y-1">
-                  <div className="px-2 py-0.5 font-display text-[10px] text-[var(--brass-bright)] uppercase">Tools</div>
-                  {toolsNav.map((tool) => {
-                    const ToolIcon = tool.icon;
-                    const active = activeTab === tool.id;
-                    return (
-                      <button
-                        key={tool.id}
-                        type="button"
-                        onClick={() => setActiveTab(tool.id)}
-                        className={`w-full flex items-center gap-2 px-2 py-1.5 rounded-[3px] font-display text-[11px] cursor-pointer whitespace-nowrap ${
-                          active
-                            ? 'bg-[var(--forest)] text-[#F5EBD6]'
-                            : 'text-[var(--text-muted-wood)] hover:text-[var(--text-on-wood)] hover:bg-[var(--wood-mid)]'
-                        }`}
-                      >
-                        <ToolIcon size={13} />
-                        <span>{tool.label}</span>
-                      </button>
-                    );
-                  })}
+                /* Flush invisible bridge (pl-2.5, -top-2, pb-2) so moving cursor from Tools icon to options never drops hover */
+                <div
+                  className={`${
+                    toolsOpen ? 'flex' : 'hidden group-hover:flex group-focus-within:flex'
+                  } absolute left-full -top-2 pl-2.5 pt-2 pb-2 z-50`}
+                >
+                  <div className="flex flex-col p-2 rounded-[4px] bg-[var(--parchment)] text-[var(--ink)] border-[1.5px] border-[var(--brass)] shadow-2xl min-w-[205px] space-y-1">
+                    <div className="px-2.5 py-1 font-display text-[10px] font-bold text-[var(--forest)] uppercase border-b border-[var(--brass)]/40">
+                      {t.nav.tools}
+                    </div>
+                    {toolsNav.map((tool) => {
+                      const ToolIcon = tool.icon;
+                      const active = activeTab === tool.id;
+                      return (
+                        <button
+                          key={tool.id}
+                          type="button"
+                          onClick={() => selectTab(tool.id)}
+                          className={`w-full min-h-[40px] flex items-center gap-2.5 px-3 py-2 rounded-[4px] font-display text-xs cursor-pointer whitespace-nowrap transition ${
+                            active
+                              ? 'bg-[var(--forest)] text-[var(--accent-fg)] border border-[var(--brass-bright)]'
+                              : 'text-[var(--ink)] hover:bg-[var(--parchment-alt)] border border-transparent'
+                          }`}
+                        >
+                          <ToolIcon size={15} className="shrink-0" />
+                          <span>{tool.label}</span>
+                        </button>
+                      );
+                    })}
+                  </div>
                 </div>
               )}
             </div>
-            <div className="my-2 border-t border-[var(--brass)]/35 w-full" />
+            <div className="my-2 border-t border-[var(--brass)]/45 w-full" />
             {secondaryNav.map((item) => {
               const Icon = item.icon;
               const active = activeTab === item.id;
               return (
                 <button
                   key={item.id}
-                  onClick={() => setActiveTab(item.id)}
+                  onClick={() => selectTab(item.id)}
                   aria-label={item.label}
                   className={`group relative flex items-center rounded-[4px] font-display text-xs transition cursor-pointer border-[1.5px] ${
-                    sidebarCollapsed ? 'w-10 h-10 justify-center p-0' : 'w-full gap-3 px-3 py-2.5'
+                    sidebarCollapsed ? 'w-full h-12 min-h-[46px] justify-center p-0' : 'w-full min-h-[42px] gap-3 px-3 py-2.5'
                   } ${
                     active
-                      ? 'bg-[var(--forest)] text-[#F5EBD6] border-[var(--brass-bright)] shadow-sm'
-                      : 'bg-transparent border-transparent text-[var(--text-muted-wood)] hover:text-[var(--text-on-wood)] hover:border-[var(--brass)]/40'
+                      ? 'bg-[var(--forest)] text-[var(--accent-fg)] border-[var(--brass-bright)] shadow-sm'
+                      : 'bg-transparent border-transparent text-[var(--text-muted-wood)] hover:text-[var(--text-on-wood)] hover:border-[var(--brass)]/50 hover:bg-black/10'
                   }`}
                 >
-                  <Icon size={17} className="shrink-0" />
+                  <Icon size={sidebarCollapsed ? 20 : 17} className="shrink-0" />
                   {!sidebarCollapsed && <span>{item.label}</span>}
                   {sidebarCollapsed && (
-                    <span className="pointer-events-none opacity-0 group-hover:opacity-100 transition-opacity duration-150 absolute left-full ml-3 px-2.5 py-1 rounded-[4px] bg-[var(--parchment)] text-[var(--ink)] border-[1.5px] border-[var(--brass)] shadow-lg font-display text-[11px] font-bold whitespace-nowrap z-50">
+                    <span className="pointer-events-none opacity-0 group-hover:opacity-100 transition-opacity duration-150 absolute left-full ml-3 px-2.5 py-1.5 rounded-[4px] bg-[var(--parchment)] text-[var(--ink)] border-[1.5px] border-[var(--brass)] shadow-lg font-display text-[11px] font-bold whitespace-nowrap z-50">
                       {item.label}
                     </span>
                   )}
@@ -311,17 +330,20 @@ const AppShell: React.FC = () => {
             })}
             <button
               type="button"
-              onClick={() => setBufferOpen(true)}
-              aria-label="PGN / FEN Buffer"
-              className={`group relative flex items-center rounded-[4px] font-display text-xs transition cursor-pointer border-[1.5px] bg-transparent border-transparent text-[var(--text-muted-wood)] hover:text-[var(--text-on-wood)] hover:border-[var(--brass)]/40 ${
-                sidebarCollapsed ? 'w-10 h-10 justify-center p-0' : 'w-full gap-3 px-3 py-2.5'
+              onClick={() => {
+                setToolsOpen(false);
+                setBufferOpen(true);
+              }}
+              aria-label={t.nav.buffer}
+              className={`group relative flex items-center rounded-[4px] font-display text-xs transition cursor-pointer border-[1.5px] bg-transparent border-transparent text-[var(--text-muted-wood)] hover:text-[var(--text-on-wood)] hover:border-[var(--brass)]/50 hover:bg-black/10 ${
+                sidebarCollapsed ? 'w-full h-12 min-h-[46px] justify-center p-0' : 'w-full min-h-[42px] gap-3 px-3 py-2.5'
               }`}
             >
-              <Clipboard size={17} className="shrink-0" />
-              {!sidebarCollapsed && <span>PGN / FEN Buffer</span>}
+              <Clipboard size={sidebarCollapsed ? 20 : 17} className="shrink-0" />
+              {!sidebarCollapsed && <span>{t.nav.buffer}</span>}
               {sidebarCollapsed && (
-                <span className="pointer-events-none opacity-0 group-hover:opacity-100 transition-opacity duration-150 absolute left-full ml-3 px-2.5 py-1 rounded-[4px] bg-[var(--parchment)] text-[var(--ink)] border-[1.5px] border-[var(--brass)] shadow-lg font-display text-[11px] font-bold whitespace-nowrap z-50">
-                  PGN / FEN Buffer
+                <span className="pointer-events-none opacity-0 group-hover:opacity-100 transition-opacity duration-150 absolute left-full ml-3 px-2.5 py-1.5 rounded-[4px] bg-[var(--parchment)] text-[var(--ink)] border-[1.5px] border-[var(--brass)] shadow-lg font-display text-[11px] font-bold whitespace-nowrap z-50">
+                  {t.nav.buffer}
                 </span>
               )}
             </button>
@@ -329,18 +351,18 @@ const AppShell: React.FC = () => {
         </div>
 
         {/* User Footer */}
-        <div className={`space-y-2 pt-3 border-t border-[var(--brass)]/35 w-full ${sidebarCollapsed ? 'flex flex-col items-center' : ''}`}>
+        <div className={`space-y-2 pt-3 border-t border-[var(--brass)]/45 w-full ${sidebarCollapsed ? 'flex flex-col items-center' : ''}`}>
           {user ? (
             sidebarCollapsed ? (
               <button
                 type="button"
                 onClick={logout}
                 aria-label={t.common.signOut}
-                className="group relative w-9 h-9 rounded-[4px] border border-[var(--brass)] flex items-center justify-center text-xs font-bold text-[#F5EBD6] cursor-pointer"
+                className="group relative w-full h-11 min-h-[44px] rounded-[4px] border border-[var(--brass)] flex items-center justify-center text-xs font-bold text-white cursor-pointer"
                 style={{ backgroundColor: user.avatarColor }}
               >
                 {user.username.slice(0, 2).toUpperCase()}
-                <span className="pointer-events-none opacity-0 group-hover:opacity-100 transition-opacity duration-150 absolute left-full ml-3 px-2.5 py-1 rounded-[4px] bg-[var(--parchment)] text-[var(--ink)] border-[1.5px] border-[var(--brass)] shadow-lg font-display text-[11px] font-bold whitespace-nowrap z-50">
+                <span className="pointer-events-none opacity-0 group-hover:opacity-100 transition-opacity duration-150 absolute left-full ml-3 px-2.5 py-1.5 rounded-[4px] bg-[var(--parchment)] text-[var(--ink)] border-[1.5px] border-[var(--brass)] shadow-lg font-display text-[11px] font-bold whitespace-nowrap z-50">
                   {user.displayName} ({t.common.signOut})
                 </span>
               </button>
@@ -348,14 +370,14 @@ const AppShell: React.FC = () => {
               <div className="sah-card p-2.5 space-y-2">
                 <div className="flex items-center gap-2.5">
                   <div
-                    className="w-8 h-8 rounded-[4px] border border-[var(--brass)] flex items-center justify-center text-xs font-bold text-[#F5EBD6] shrink-0"
+                    className="w-8 h-8 rounded-[4px] border border-[var(--brass)] flex items-center justify-center text-xs font-bold text-white shrink-0"
                     style={{ backgroundColor: user.avatarColor }}
                   >
                     {user.username.slice(0, 2).toUpperCase()}
                   </div>
                   <div className="min-w-0 flex-1">
                     <div className="text-xs font-bold truncate text-[var(--ink)]">{user.displayName}</div>
-                    <TierBadge tier={effectiveTier} onClick={() => setActiveTab('settings')} />
+                    <TierBadge tier={effectiveTier} onClick={() => selectTab('settings')} />
                   </div>
                 </div>
                 <button
@@ -371,10 +393,10 @@ const AppShell: React.FC = () => {
               type="button"
               onClick={() => setShowAuthModal(true)}
               aria-label={t.common.signInGoogle}
-              className="group relative sah-btn-active w-10 h-10 flex items-center justify-center text-[10px]"
+              className="group relative sah-btn-active w-full h-12 min-h-[46px] flex items-center justify-center text-[10px]"
             >
-              <Users size={16} />
-              <span className="pointer-events-none opacity-0 group-hover:opacity-100 transition-opacity duration-150 absolute left-full ml-3 px-2.5 py-1 rounded-[4px] bg-[var(--parchment)] text-[var(--ink)] border-[1.5px] border-[var(--brass)] shadow-lg font-display text-[11px] font-bold whitespace-nowrap z-50">
+              <Users size={18} />
+              <span className="pointer-events-none opacity-0 group-hover:opacity-100 transition-opacity duration-150 absolute left-full ml-3 px-2.5 py-1.5 rounded-[4px] bg-[var(--parchment)] text-[var(--ink)] border-[1.5px] border-[var(--brass)] shadow-lg font-display text-[11px] font-bold whitespace-nowrap z-50">
                 {t.common.signInGoogle}
               </span>
             </button>
@@ -385,7 +407,7 @@ const AppShell: React.FC = () => {
               </button>
               <div className="flex items-center justify-between px-1 text-[11px] text-[var(--text-muted-wood)]">
                 <span className="font-display text-[10px]">{t.common.activeTier}</span>
-                <TierBadge tier={effectiveTier} onClick={() => setActiveTab('settings')} />
+                <TierBadge tier={effectiveTier} onClick={() => selectTab('settings')} />
               </div>
             </div>
           )}
@@ -396,23 +418,23 @@ const AppShell: React.FC = () => {
       <div className="flex-1 flex flex-col min-w-0 md:h-screen">
         {/* Top Header Bar (Mobile) */}
         <header className="md:hidden sticky top-0 z-30 bg-[var(--wood-deep)] border-b-[1.5px] border-[var(--brass)] px-3.5 py-2 flex items-center justify-between zen-hide">
-          <button onClick={() => setActiveTab('play')} className="flex items-center gap-2 cursor-pointer">
+          <button onClick={() => selectTab('play')} className="flex items-center gap-2 cursor-pointer">
             <img
               src="/assets/grandsquare-medallion.png"
               alt="GrandSquare Chess"
               className="w-9 h-9 object-contain drop-shadow-[0_2px_4px_rgba(0,0,0,0.55)] shrink-0"
             />
             <span className="font-display text-sm tracking-[0.1em] text-[var(--text-on-wood)]">GRANDSQUARE</span>
-            <span className="px-1.5 py-0.5 rounded-[3px] text-[10px] font-display bg-[var(--forest)] text-[#F5EBD6] border border-[var(--brass-bright)]">
+            <span className="px-1.5 py-0.5 rounded-[3px] text-[10px] font-display bg-[var(--forest)] text-[var(--accent-fg)] border border-[var(--brass-bright)]">
               SF19
             </span>
           </button>
-          <div className="flex items-center gap-1.5">
-            <button onClick={() => setBufferOpen(true)} className="p-2 rounded-[4px] text-[var(--text-muted-wood)] hover:text-[var(--text-on-wood)]" aria-label="PGN/FEN Buffer" title="PGN/FEN Buffer"><Clipboard size={18} /></button>
-            <button onClick={() => setActiveTab('community')} className="p-2 rounded-[4px] text-[var(--text-muted-wood)] hover:text-[var(--text-on-wood)]" aria-label={t.nav.community}><Users size={18} /></button>
-            <button onClick={() => setActiveTab('settings')} className="p-2 rounded-[4px] text-[var(--text-muted-wood)] hover:text-[var(--text-on-wood)]" aria-label={t.nav.settings}><Settings size={18} /></button>
+          <div className="flex items-center gap-1">
+            <button onClick={() => setBufferOpen(true)} className="min-w-[40px] min-h-[40px] flex items-center justify-center rounded-[4px] text-[var(--text-muted-wood)] hover:text-[var(--text-on-wood)]" aria-label={t.nav.buffer} title={t.nav.buffer}><Clipboard size={19} /></button>
+            <button onClick={() => selectTab('community')} className="min-w-[40px] min-h-[40px] flex items-center justify-center rounded-[4px] text-[var(--text-muted-wood)] hover:text-[var(--text-on-wood)]" aria-label={t.nav.community}><Users size={19} /></button>
+            <button onClick={() => selectTab('settings')} className="min-w-[40px] min-h-[40px] flex items-center justify-center rounded-[4px] text-[var(--text-muted-wood)] hover:text-[var(--text-on-wood)]" aria-label={t.nav.settings}><Settings size={19} /></button>
             {!user && (
-              <button onClick={() => setShowAuthModal(true)} className="sah-btn-active px-2.5 py-1 text-[11px]">
+              <button onClick={() => setShowAuthModal(true)} className="sah-btn-active px-3 py-1.5 min-h-[36px] text-[11px]">
                 {t.common.signIn}
               </button>
             )}
@@ -435,9 +457,9 @@ const AppShell: React.FC = () => {
 
         {/* Mobile Tools Popup Sheet */}
         {toolsOpen && (
-          <div className="md:hidden fixed bottom-[58px] right-2 z-40 w-52 rounded-[4px] bg-[var(--wood-deep)] border-[1.5px] border-[var(--brass)] shadow-2xl p-1.5 space-y-1 zen-hide">
-            <div className="px-2 py-1 font-display text-[10px] uppercase tracking-wider text-[var(--brass-bright)] border-b border-[var(--brass)]/35">
-              Tools
+          <div className="md:hidden fixed bottom-[62px] right-2 z-40 w-56 rounded-[4px] bg-[var(--parchment)] text-[var(--ink)] border-[1.5px] border-[var(--brass)] shadow-2xl p-2 space-y-1 zen-hide">
+            <div className="px-2.5 py-1 font-display text-[10px] font-bold uppercase tracking-wider text-[var(--forest)] border-b border-[var(--brass)]/40">
+              {t.nav.tools}
             </div>
             {toolsNav.map((tool) => {
               const ToolIcon = tool.icon;
@@ -446,17 +468,14 @@ const AppShell: React.FC = () => {
                 <button
                   key={tool.id}
                   type="button"
-                  onClick={() => {
-                    setActiveTab(tool.id);
-                    setToolsOpen(false);
-                  }}
-                  className={`w-full flex items-center gap-2.5 px-2.5 py-2 rounded-[4px] font-display text-xs cursor-pointer ${
+                  onClick={() => selectTab(tool.id)}
+                  className={`w-full min-h-[42px] flex items-center gap-2.5 px-3 py-2.5 rounded-[4px] font-display text-xs cursor-pointer ${
                     active
-                      ? 'bg-[var(--forest)] text-[#F5EBD6] border border-[var(--brass-bright)]'
-                      : 'text-[var(--text-muted-wood)] hover:text-[var(--text-on-wood)]'
+                      ? 'bg-[var(--forest)] text-[var(--accent-fg)] border border-[var(--brass-bright)]'
+                      : 'text-[var(--ink)] hover:bg-[var(--parchment-alt)]'
                   }`}
                 >
-                  <ToolIcon size={15} />
+                  <ToolIcon size={16} />
                   <span>{tool.label}</span>
                 </button>
               );
@@ -475,20 +494,17 @@ const AppShell: React.FC = () => {
             return (
               <button
                 key={item.id}
-                onClick={() => {
-                  setActiveTab(item.id);
-                  setToolsOpen(false);
-                }}
-                className={`relative flex flex-col items-center justify-center py-2 font-display text-[10px] gap-0.5 cursor-pointer transition ${
+                onClick={() => selectTab(item.id)}
+                className={`relative flex flex-col items-center justify-center py-2.5 min-h-[54px] font-display text-[10px] gap-0.5 cursor-pointer transition ${
                   active
-                    ? 'bg-[var(--forest)] text-[#F5EBD6]'
+                    ? 'bg-[var(--forest)] text-[var(--accent-fg)]'
                     : 'text-[var(--text-muted-wood)]'
                 }`}
               >
                 {active && (
                   <span className="absolute top-0 left-0 right-0 h-[2px] bg-[var(--brass-bright)]" />
                 )}
-                <Icon size={18} />
+                <Icon size={19} />
                 <span className="truncate max-w-full px-0.5">{item.label}</span>
               </button>
             );
@@ -496,17 +512,17 @@ const AppShell: React.FC = () => {
           <button
             type="button"
             onClick={() => setToolsOpen((o) => !o)}
-            className={`relative flex flex-col items-center justify-center py-2 font-display text-[10px] gap-0.5 cursor-pointer transition ${
+            className={`relative flex flex-col items-center justify-center py-2.5 min-h-[54px] font-display text-[10px] gap-0.5 cursor-pointer transition ${
               isToolActive || toolsOpen
-                ? 'bg-[var(--forest)] text-[#F5EBD6]'
+                ? 'bg-[var(--forest)] text-[var(--accent-fg)]'
                 : 'text-[var(--text-muted-wood)]'
             }`}
           >
             {(isToolActive || toolsOpen) && (
               <span className="absolute top-0 left-0 right-0 h-[2px] bg-[var(--brass-bright)]" />
             )}
-            <Wrench size={18} />
-            <span className="truncate max-w-full px-0.5">Tools</span>
+            <Wrench size={19} />
+            <span className="truncate max-w-full px-0.5">{t.nav.tools}</span>
           </button>
         </nav>
       </div>

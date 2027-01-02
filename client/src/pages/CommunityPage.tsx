@@ -95,7 +95,7 @@ export const CommunityPage: React.FC = () => {
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
           <h1 className="font-display text-2xl font-bold tracking-wider uppercase text-[var(--text-on-wood)] flex items-center gap-2">
-            <Users size={22} className="text-[var(--brass-bright)]" /> {t.community.title}
+            <Users size={22} className="text-[var(--wood-accent)]" /> {t.community.title}
           </h1>
           <p className="font-body text-sm text-[var(--text-muted-wood)]">{t.community.subtitle}</p>
         </div>
@@ -259,7 +259,7 @@ export const CommunityPage: React.FC = () => {
                 {t.community.personalInsights}
                 {showOffline && (
                   <span className="px-1.5 py-0.5 rounded-[3px] font-display text-[9px] uppercase bg-[var(--parchment-alt)] text-[var(--ink)] border border-[var(--brass)]/60">
-                    Offline
+                    {t.common.sf19Offline}
                   </span>
                 )}
                 <TierBadge tier="pro" locked={!canDeepInsights} />
@@ -270,7 +270,7 @@ export const CommunityPage: React.FC = () => {
             </div>
             {!user && (
               <div className="text-xs text-[var(--fg-muted)]">
-                <button onClick={() => setShowAuthModal(true)} className="text-[var(--accent)] underline cursor-pointer">{t.common.signIn}</button> — {t.community.signInInsightsHint} Showing local offline stats below.
+                <button onClick={() => setShowAuthModal(true)} className="text-[var(--accent)] underline cursor-pointer">{t.common.signIn}</button> — {t.community.signInInsightsHint}
               </div>
             )}
             <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 text-center">
@@ -288,13 +288,13 @@ export const CommunityPage: React.FC = () => {
               </div>
               <div className="p-4 rounded-xl bg-[var(--bg-elev)] border border-[var(--border-subtle)]">
                 <div className="text-xs text-[var(--fg-muted)]">{t.community.puzzlesSolved}</div>
-                <div className="font-mono-num text-2xl font-extrabold text-[var(--gold)]">{puzzlesSolved}</div>
+                <div className="font-mono-num text-2xl font-extrabold text-[var(--warn)]">{puzzlesSolved}</div>
               </div>
             </div>
             {showOffline && (
               <div className="text-[11px] font-mono-num text-[var(--fg-muted)] flex flex-wrap gap-4 pt-1">
-                <span>Puzzle Rating: <strong>{offline.puzzleRating}</strong></span>
-                <span>Best Streak: <strong>{offline.puzzleBestStreak}</strong></span>
+                <span>{t.puzzles.localRating}: <strong>{offline.puzzleRating}</strong></span>
+                <span>{t.common.best} ({t.puzzles.streak}): <strong>{offline.puzzleBestStreak}</strong></span>
               </div>
             )}
           </div>

@@ -381,12 +381,12 @@ export const AnalyzePage: React.FC = () => {
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div className="min-w-0">
           <h1 className="font-display text-2xl font-bold tracking-wider uppercase text-[var(--text-on-wood)] flex items-center gap-2">
-            <Microscope size={24} className="text-[var(--brass-bright)] shrink-0" /> {t.analyze.title}
+            <Microscope size={24} className="text-[var(--wood-accent)] shrink-0" /> {t.analyze.title}
           </h1>
           <div className="font-body text-sm text-[var(--text-muted-wood)] flex items-center gap-2 mt-0.5 min-h-[24px] overflow-hidden">
             <span className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-[4px] border font-display text-[10px] font-bold tracking-wider uppercase whitespace-nowrap shrink-0 sah-clock ${
               sfStatus === 'ready'
-                ? 'border-[var(--brass-bright)] bg-[var(--forest)] text-[#F5EBD6]'
+                ? 'border-[var(--brass-bright)] bg-[var(--forest)] text-[var(--accent-fg)]'
                 : sfStatus === 'loading'
                   ? 'border-[var(--brass)] bg-[var(--parchment-alt)] text-[var(--ink)]'
                   : 'border-[var(--brass)] bg-[var(--parchment)] text-[var(--ink)]'
